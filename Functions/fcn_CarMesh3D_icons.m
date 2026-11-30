@@ -13,6 +13,8 @@ function iconImage = fcn_CarMesh3D_icons(iconName, options)
 %   'questionPrevious'  an arrow pointing left (the previous question)
 %   'summary'           a list with check marks (go to the Summary)
 %   'questions'         a question mark (go back to the questions)
+%   'headlamp'          the headlamp symbol of a car's dashboard: a lamp with
+%                       beams (Lamps To Display; T101, Sean 2026-11-28 23:21)
 %
 % FORMAT:
 %
@@ -72,12 +74,13 @@ arguments
     iconName                 % One of the names, or 'list'
     options.FlagEnabled = true   % false: the greyed look
     options.Height = 24      % Pixels
+    options.FlagFile = false % true: return the name of a PNG file with a see-through background, for a button's Icon on any color
     options.FigNum = []      % Show it; -1 for fast mode
 end
 
 %% Debugging and Input checks
 flag_check_inputs = ~isequal(options.FigNum, -1);
-iconNames = {'vehicleNext', 'vehiclePrevious', 'questionNext', 'questionPrevious', 'summary', 'questions'};
+iconNames = {'vehicleNext', 'vehiclePrevious', 'questionNext', 'questionPrevious', 'summary', 'questions', 'headlamp'};
 if flag_check_inputs
     if ~(ischar(iconName) || isstring(iconName)) || ~any(strcmp([iconNames, {'list'}], char(iconName)))
         error('CarMesh3D:badInput', 'iconName must be one of: %s, or ''list''.', strjoin(iconNames, ', '));
@@ -94,6 +97,23 @@ if strcmp(char(iconName), 'list')
     if flag_do_plots
         fcn_INTERNAL_showAll(iconNames, options);
     end
+    return;
+end
+if options.FlagFile
+    % (drawn on white and on black: what differs between the two is the
+    % see-through part, so the picture sits on any background, such as a
+    % window rail's role color)
+    fileName = fullfile(tempdir, sprintf('CarMesh3D_icon_%s_%d_%d.png', char(iconName), round(options.Height), options.FlagEnabled));
+    onWhite = fcn_INTERNAL_draw(char(iconName), options.Height, [1 1 1]);
+    onBlack = fcn_INTERNAL_draw(char(iconName), options.Height, [0 0 0]);
+    if ~options.FlagEnabled
+        onWhite = fcn_INTERNAL_greyed(onWhite);
+        onBlack = fcn_INTERNAL_greyed(onBlack);
+    end
+    alpha = min(max(1 - mean(onWhite - onBlack, 3), 0), 1);
+    color = min(max(onBlack./max(alpha, eps), 0), 1);
+    imwrite(color, fileName, 'Alpha', alpha);
+    iconImage = fileName;
     return;
 end
 iconImage = fcn_INTERNAL_draw(char(iconName), options.Height);
@@ -115,10 +135,12 @@ end % Ends main function
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %% fcn_INTERNAL_draw
-function iconImage = fcn_INTERNAL_draw(iconName, height)
+function iconImage = fcn_INTERNAL_draw(iconName, height, background)
 % Draws one icon. Shapes are given on a grid 32 units high (48 wide for the
 % vehicles), drawn 4 times finer and averaged down, so edges are smooth.
-background = [0.96 0.96 0.96];   % (a MATLAB button's face)
+if nargin < 3
+    background = [0.96 0.96 0.96];   % (a MATLAB button's face)
+end
 bodyBlue = [0.18 0.33 0.58];
 glass = [0.80 0.90 1.00];
 tire = [0.12 0.12 0.12];
@@ -171,6 +193,15 @@ switch iconName
         arc = [16 + 5.5*cos(arcAngles), 12 - 5.5*sin(arcAngles)];
         canvas = fcn_INTERNAL_stroke(canvas, [arc; 16 21], 1.6, [1 1 1]);
         canvas = fcn_INTERNAL_circle(canvas, [16 25.5], 1.9, [1 1 1]);
+    case 'headlamp'
+        % (a lamp, round side to the left and flat to the right, with four
+        % beams to its right: the dashboard symbol for headlamps)
+        arcAngles = linspace(pi/2, 3*pi/2, 24)';
+        lampOutline = [15 + 10*cos(arcAngles), 16 - 10*sin(arcAngles); 15 6];
+        canvas = fcn_INTERNAL_stroke(canvas, lampOutline, 0.8, ink);   % (thin lines, as the rail's symbols: T108, Sean 23:58)
+        for beamY = [8.5 13.5 18.5 23.5]
+            canvas = fcn_INTERNAL_stroke(canvas, [19.5 beamY; 30 beamY], 0.7, ink);
+        end
 end
 iconImage = fcn_INTERNAL_shrink(canvas);
 end % Ends fcn_INTERNAL_draw

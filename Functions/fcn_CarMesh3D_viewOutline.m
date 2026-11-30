@@ -84,6 +84,10 @@ function viewer = fcn_CarMesh3D_viewOutline(vehicleInput, options)
 %   %   % mouse for every viewer; Sean, 03:15), in place of its own
 %   %   % (drafted with Claude)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_viewOutline
+%   % * The shared window frame: Reset view on the rail; Caller option
+
 % TO-DO:
 %
 % 2026_11_22 by Sean Brennan, sbrennan@psu.edu
@@ -103,6 +107,7 @@ arguments
     options.Parent = []         % Panel or grid to build into; [] for a window of its own
     options.OnHint = []         % Called with hint text
     options.FlagVisible = true      % Build the window hidden (tests)
+    options.Caller = ''            % 'main' when the main window opened it (its close returns there)
     options.FigNum = []         % Not used (a window); -1 for fast mode
 end
 
@@ -211,14 +216,13 @@ hintLabel = [];
 axesHandle = [];
 flagModel3D = false;
 if flagOwnWindow
-    visibleText = 'on';
-    if ~options.FlagVisible
-        visibleText = 'off';
-    end
-    figureHandle = uifigure('Name', sprintf('fcn_CarMesh3D_viewOutline: %s', vehicleName), 'Position', [100 100 1300 800], ...
-        'Visible', visibleText);
-    % (the title bar: this function's name and version; the rest under it)
-    contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_viewOutline', Subtitle=vehicleName, FigNum=-1);
+    figureHandle = []; %#ok<NASGU>
+    % (the frame every CarMesh3D window shares: the side rail, coloured as a
+    % viewer; the title "Title — vehicle"; Sean 2026-11-28 09:20)
+    shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_viewOutline', Role='viewer', Vehicle=vehicleName, Position=[100 100 1300 800], ...
+        FlagVisible=options.FlagVisible, Exit=@() closeViewer(), ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
+    figureHandle = shell.Figure;
+    contentPanel = shell.Content;
     rootGrid = uigridlayout(contentPanel, [2 2], 'ColumnWidth', {'1x', 260}, 'RowHeight', {'1x', 44}, ...
         'Padding', [6 6 6 6], 'ColumnSpacing', 6, 'RowSpacing', 4);
     parent = uipanel(rootGrid, 'BorderType', 'none');
@@ -254,7 +258,9 @@ end
 if flagOwnWindow
     % The elements (pick one to fill it in orange), the 3D toggle, and
     % Close
-    sideGrid = uigridlayout(rootGrid, [5 1], 'RowHeight', {24, '1x', 30, 30, 30}, 'Padding', [0 0 0 0]);
+    % (the elements list is the window's content, beside the view; the 3D
+    % toggle is a tool on the rail; Reset view a view tool)
+    sideGrid = uigridlayout(rootGrid, [3 1], 'RowHeight', {24, '1x', 30}, 'Padding', [0 0 0 0]);
     sideGrid.Layout.Row = 1;
     sideGrid.Layout.Column = 2;
     uilabel(sideGrid, 'Text', 'Elements', 'FontWeight', 'bold');
@@ -262,13 +268,11 @@ if flagOwnWindow
         'ValueChangedFcn', @(source,~) showElement(source.Value), 'Tag', 'elementList');
     uibutton(sideGrid, 'state', 'Text', 'Show the 3D model (see-through)', ...
         'ValueChangedFcn', @(source,~) setModel3D(source.Value), 'Tag', 'model3DButton');
-    uibutton(sideGrid, 'Text', 'Reset view', 'ButtonPushedFcn', @(~,~) resetView());
-    uibutton(sideGrid, 'Text', 'Close', 'ButtonPushedFcn', @(~,~) closeViewer());
+    shell.AddButton('Reset view', char(8634), @() resetView(), 'bottom', 'Reset view: back to the starting view');
     hintLabel = uilabel(rootGrid, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', 'FontColor', [0.25 0.25 0.25]);
     hintLabel.Layout.Row = 2;
     hintLabel.Layout.Column = [1 2];
     setHint('The wheel zooms, dragging pans. Each outline should be one closed loop around its part.');
-    set(figureHandle, 'CloseRequestFcn', @(~,~) closeViewer());
     % (the CAD mouse: left-drag turns, right-drag pans, the wheel zooms the
     % view under the pointer; a flat view pans: fcn_CarMesh3D_addCadMouse)
     mouseAxes = axesHandle;
@@ -438,3 +442,13 @@ end
 axesHandle.PickableParts = 'all';
 axesHandle.HitTest = 'on';
 end % Ends fcn_INTERNAL_quietAxes
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D';
+else
+    tooltip = 'Close this window';
+end
+end % Ends fcn_INTERNAL_exitTooltip

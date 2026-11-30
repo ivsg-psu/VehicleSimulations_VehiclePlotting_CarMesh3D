@@ -121,6 +121,11 @@ function [lampFunctions, editor] = fcn_CarMesh3D_editLampFunctions(vehicleInput,
 %   %   % longest took half the window's width); the full names stay in
 %   %   % the tooltips and messages (step 4C of the plan of 2026-11-27)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_editLampFunctions
+%   % * The shared window frame in its own window: Save and Revert on the rail;
+%   %   % titled by the vehicle's name; Caller option
+
 % TO-DO:
 %
 % 2026_11_26 by Sean Brennan, sbrennan@psu.edu
@@ -145,6 +150,7 @@ arguments
     options.Parent = []         % The panel to build into; [] for a window of its own
     options.Who = ''            % Initials for edited rows' sources
     options.FlagVisible = true      % false: a window of its own built hidden (tests)
+    options.Caller = ''             % 'main' when the main window opened it (its close returns there)
     options.OnChange = []       % f(lampFunctions) after each change
     options.FigNum = []         % Not used; -1 for fast mode
 end
@@ -243,16 +249,24 @@ verifyButton = [];
 figureHandle = [];
 viewer = options.Viewer;
 if isempty(options.Parent)
-    figureHandle = uifigure('Name', sprintf('fcn_CarMesh3D_editLampFunctions: %s', vehicleName), ...
-        'Position', [60 60 1500 900], 'Visible', 'off', 'Tag', 'lampFunctionsWindow', ...
-        'CloseRequestFcn', @(~,~) closeEditor());
-    % (a top bar as in the viewer and the painter: the window's name at the
-    % left, and at the right the viewer's Mesh, Grid and sun/moon buttons;
-    % Sean, 2026-11-26 10:41: one top bar design in every window)
-    outerGrid = uigridlayout(figureHandle, [2 1], 'RowHeight', {36, '1x'}, 'Padding', [4 4 4 4], 'RowSpacing', 3);
+    % (the frame every CarMesh3D window shares: the side rail, coloured as
+    % an editor, with Save and Revert; the title "Lamp Functions —
+    % vehicle"; Sean 2026-11-28 09:20. Built hidden; shown once filled.)
+    titleVehicle = vehicleName;
+    if exist('vehicleFiles', 'var') && isfield(vehicleFiles, 'Name') && ~isempty(vehicleFiles.Name)
+        titleVehicle = vehicleFiles.Name;   % (the vehicle's name, not its MATLAB ID)
+    end
+    shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_editLampFunctions', Role='editor', Vehicle=titleVehicle, ...
+        Position=[60 60 1500 900], FlagVisible=false, Exit=@() closeEditor(), Tag='lampFunctionsWindow', ...
+        ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
+    figureHandle = shell.Figure;
+    % (a top bar as in the viewer and the painter: at the right the
+    % viewer's Mesh, Grid and sun/moon buttons; Sean, 2026-11-26 10:41: one
+    % top bar design in every window)
+    outerGrid = uigridlayout(shell.Content, [2 1], 'RowHeight', {36, '1x'}, 'Padding', [4 4 4 4], 'RowSpacing', 3);
     topBar = uigridlayout(outerGrid, [1 4], 'ColumnWidth', {'1x', 70, 70, 44}, 'Padding', [0 2 0 2], 'ColumnSpacing', 6, ...
         'Tag', 'lampTopBar');
-    uilabel(topBar, 'Text', sprintf('Lamp functions: %s', vehicleName), 'FontWeight', 'bold', 'FontSize', 13, 'Interpreter', 'none');
+    uilabel(topBar, 'Text', '');
     rootGrid = uigridlayout(outerGrid, [1 2], 'ColumnWidth', {520, '1x'}, 'Padding', [0 0 0 0]);   % (520: the table's names at 11 pt, T80)
     columnPanel = uipanel(rootGrid, 'BorderType', 'none');
     if isempty(viewer)
@@ -357,6 +371,21 @@ uibutton(rowGrid, 'Text', 'Revert', 'Tag', 'lampRevert', 'Tooltip', 'Back to the
     'ButtonPushedFcn', @(~,~) revertMatrix());
 uibutton(rowGrid, 'Text', 'Hazards', 'Tag', 'lampHazards', 'Tooltip', 'Both turn signals also on (or off again)', ...
     'ButtonPushedFcn', @(~,~) hazards());
+if ~isempty(figureHandle)
+    % (its own window: Save and Revert on the rail, as in every editor)
+    saveEnable = saveButton.Enable;
+    saveTooltip = saveButton.Tooltip;
+    delete(findall(rowGrid, 'Tag', 'lampRevert'));
+    delete(saveButton);
+    saveButton = shell.AddButton('Save', char(8681), @() saveMatrix(), 'top', ['Save: ' saveTooltip]);
+    saveButton.Tag = 'lampSave';
+    saveButton.Enable = saveEnable;
+    revertRail = shell.AddButton('Revert', char(8676), @() revertMatrix(), 'top', 'Revert: back to the matrix as it was opened (or last saved)');
+    revertRail.Tag = 'lampRevert';
+    hazardsButton = findall(rowGrid, 'Tag', 'lampHazards');
+    hazardsButton.Layout.Column = 1;
+    rowGrid.ColumnWidth = {'1x'};
+end
 
 % (the table or tuner fills the height left, but never less than 160 px:
 % under another panel in the painter, the column scrolls instead)
@@ -1057,3 +1086,13 @@ end
 shortName = strrep(shortName, ' / ', '/');
 shortName = regexprep(shortName, ' lamp( \d+)?$', '$1');
 end % Ends fcn_INTERNAL_shortName
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D';
+else
+    tooltip = 'Close this window';
+end
+end % Ends fcn_INTERNAL_exitTooltip

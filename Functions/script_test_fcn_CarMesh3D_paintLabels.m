@@ -85,7 +85,7 @@ if flagHadVersionsPref
 end
 cleanupVersionsPref = onCleanup(@() fcn_INTERNAL_restorePref('VersionsAtSave', flagHadVersionsPref, versionsPrefBefore));
 % (the painter's own controls: every one has a Tag)
-painterTags = {'painterMenu', 'painterUndo', 'painterSave', 'painterRevert', 'painterExit', 'painterStatus', 'painterHint', ...
+painterTags = {'rail_ModifyLabels', 'painterUndo', 'painterSave', 'painterRevert', 'painterExit', 'painterStatus', 'painterHint', ...
     'menu_OverallDisplay', 'menu_LabelsToDisplay', 'menu_LampsToDisplay', 'menu_ModifyLabels', 'menu_SharedGUIsettings', ...
     'paintAs', 'hideAs', 'mirror', 'showHidden', 'paintApply', 'paintHowTo', ...
     'saveVersion', 'revertToStart', 'editsFileText'};
@@ -343,10 +343,12 @@ assert(strcmp(tailGroup.SelectedObject.UserData, 'off'));
 % follows; Q89 (A), 2026-11-26)
 dayNightButton = findall(painter.Figure, 'Type', 'uibutton', 'Tag', 'dayNightButton');
 assert(isscalar(dayNightButton), 'The sun/moon button is in the painter too');
-painterMenuButton = findall(painter.Figure, 'Type', 'uibutton', 'Tag', 'painterMenu');
-assert(dayNightButton.Parent == painterMenuButton.Parent && ...
+painterStatusNow = findall(painter.Figure, 'Tag', 'painterStatus');
+assert(dayNightButton.Parent == painterStatusNow.Parent && ...
     dayNightButton.Layout.Column == numel(dayNightButton.Parent.ColumnWidth), ...
-    'The sun/moon button at the top right, in the bar with the Menu (T86)');
+    'The sun/moon button at the top right, in the bar with the status (T86)');
+assert(startsWith(painter.Figure.Name, ['Paint Labels ' char(8212) ' ']), 'The title: Paint Labels, then the vehicle');
+assert(strcmp(ancestor(findall(painter.Figure, 'Tag', 'painterSave'), 'uipanel').Tag, 'shellRail'), 'Save is on the rail');
 nightBefore = painter.Viewer.FlagNight();
 dayNightButton.ButtonPushedFcn(dayNightButton, []);
 assert(painter.Viewer.FlagNight() ~= nightBefore, 'One click switches day and night');
@@ -444,32 +446,20 @@ problems = gp.CheckLayout();
 notes = problems(strcmp(problems.Severity, 'note'), :);
 fprintf(1, '    untagged controls the layout check notes (all outside the painter''s own parts): %d\n', height(notes));
 
-%% TEST case: Script-driven: the menu opens, each panel opens from it, and the panel opened again closes
-fprintf(1,'TEST case: the menu and every panel, through the menu''s buttons\n');
+%% TEST case: Script-driven: each panel opens from its rail icon, and the icon pressed again closes it
+fprintf(1,'TEST case: every panel, through the rail''s icons\n');
 gp.OpenPanels({});
 for ith_panel = 1:numel(parts.PanelNames)
     panelName = parts.PanelNames{ith_panel};
-    if ~gp.MenuOpen()
-        state = gp.Press('painterMenu');
-    end
-    assert(gp.MenuOpen(), 'The menu opened');
-    menuTag = ['menu_' strrep(panelName, ' ', '')];
-    assert(state.OnScreen.(menuTag), 'The menu''s %s is on screen', panelName);
-    state = gp.Press(menuTag);
-    assert(any(strcmp(gp.OpenNames(), panelName)) && numel(gp.OpenNames()) <= 2 && ~gp.MenuOpen(), ...
-        'The panel %s opened (up to two open) and the menu closed', panelName);
+    gp.Press(['rail_' regexprep(panelName, '[^A-Za-z0-9]', '')]);
+    assert(any(strcmp(gp.OpenNames(), panelName)) && numel(gp.OpenNames()) <= 2, ...
+        'The panel %s opened (up to two open)', panelName);
     fcn_INTERNAL_checkPanels(gp);
 end
-% (the open panel picked again from the menu: it closes)
-gp.Press('painterMenu');
-gp.Press(['menu_' strrep(parts.PanelNames{end}, ' ', '')]);
-assert(~any(strcmp(gp.OpenNames(), parts.PanelNames{end})), 'Picking an open panel again closes it');
+% (the open panel's icon pressed again: it closes)
+gp.Press(['rail_' regexprep(parts.PanelNames{end}, '[^A-Za-z0-9]', '')]);
+assert(~any(strcmp(gp.OpenNames(), parts.PanelNames{end})), 'Pressing an open panel''s icon again closes it');
 fcn_INTERNAL_checkPanels(gp);
-% (the menu button twice: open, then closed)
-gp.Press('painterMenu');
-assert(gp.MenuOpen());
-gp.Press('painterMenu');
-assert(~gp.MenuOpen());
 gp.OpenPanels({'Modify Labels'});
 
 %% TEST case: Script-driven: every control of Modify Labels and Settings set to each value
@@ -907,11 +897,8 @@ flagOwn = ismember(controlNames, painterTags) | contains(controlNames, {'Modify 
 end % Ends fcn_INTERNAL_isOwn
 
 function fcn_INTERNAL_openByMenu(painter, panelName)
-% A panel opened as a user does: the menu button, then the panel's name
-if ~painter.MenuOpen()
-    painter.Press('painterMenu');
-end
-painter.Press(['menu_' strrep(panelName, ' ', '')]);
+% A panel opened as a user does: its icon on the rail
+painter.Press(['rail_' regexprep(panelName, '[^A-Za-z0-9]', '')]);
 end % Ends fcn_INTERNAL_openByMenu
 
 function fcn_INTERNAL_undoCheck(painter, seen)
@@ -962,7 +949,6 @@ for ith_panel = 1:numel(panelNames)
     panelName = panelNames{ith_panel};
     list(end+1,:) = {['open ' panelName ' (menu)'], @() fcn_INTERNAL_openByMenu(painter, panelName), []};
 end
-list(end+1,:) = {'menu button', @() painter.Press('painterMenu'), []};
 names = list(:,1)'; dos = list(:,2)'; alloweds = list(:,3)';
 weights = ones(1, numel(names));
 weights(ismember(names, {'click', 'double-click', 'Ctrl+drag', 'paint as body', 'paint as tail', 'open Modify Labels (menu)'})) = 3;

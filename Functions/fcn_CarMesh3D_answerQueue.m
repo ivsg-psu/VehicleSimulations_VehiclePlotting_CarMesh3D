@@ -179,7 +179,16 @@ function [answers, figureHandle] = fcn_CarMesh3D_answerQueue(queueFolder, option
 %   %   % started inside this window's callback and evalc; from the prompt
 %   %   % it was fine (T88 BUG, Sean 23:15 and 23:27). The Run hook still
 %   %   % runs at once, for the tests' hidden windows
+%
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_answerQueue
+%   % * The saved list width is clamped to the window on opening (a width
+%   %   % saved from a wider window hid the page; Sean, 08:19)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_answerQueue
+%   % * The shared window frame: Shared GUI settings from the rail; the saved
+%   %   % list width clamped to the window (Sean 08:19)
 
 % TO-DO:
 %
@@ -244,14 +253,22 @@ end
 %% The window
 % (HandleVisibility off: "close all", at the top of most test scripts, then
 % leaves this window open while it runs them)
-figureHandle = uifigure('Name', 'fcn_CarMesh3D_answerQueue', 'Position', [60 60 1300 820], 'Visible', 'off', ...
-    'Color', [1 1 1], 'AutoResizeChildren', 'off', 'HandleVisibility', 'off', 'Tag', 'answerQueue');
-contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_answerQueue', FigNum=-1);
+% (the frame every CarMesh3D window shares: the side rail, gray as a tool
+% beside the steps, opening Shared GUI settings; Sean 2026-11-28 09:20.
+% Built hidden; shown once filled.)
+shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_answerQueue', Role='main', Position=[60 60 1300 820], ...
+    FlagVisible=false, Exit=@() closeQueue(), Tag='answerQueue', FigNum=-1);
+figureHandle = shell.Figure;
+set(figureHandle, 'Color', [1 1 1], 'AutoResizeChildren', 'off', 'HandleVisibility', 'off');
+railNow = shell.RailButtons();
+railNow(end).Tag = 'aqExit';   % (the close button: the old menu's Exit tag, kept for tests)
+contentPanel = shell.Content;
 mainGrid = uigridlayout(contentPanel, [2 1], 'RowHeight', {40, '1x'}, 'Padding', [6 6 6 6], 'RowSpacing', 6, ...
     'BackgroundColor', [1 1 1]);
 topBar = uigridlayout(mainGrid, [1 6], 'ColumnWidth', {90, 112, 112, '1x', 190, 120}, 'Padding', [0 0 0 0], ...
     'ColumnSpacing', 6, 'BackgroundColor', [1 1 1]);
-menuButton = uibutton(topBar, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'Tag', 'aqMenu');
+menuButton = uibutton(topBar, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'Tag', 'aqMenu', 'Visible', 'off');
+topBar.ColumnWidth{1} = 0;   % (the panels open from the frame's rail)
 previousButton = uibutton(topBar, 'Text', 'Previous', 'Tag', 'aqPrevious', 'Tooltip', 'The previous item', ...
     'Icon', fcn_CarMesh3D_icons('questionPrevious', Height=16, FigNum=-1), 'ButtonPushedFcn', @(~,~) goPrevious());
 nextButton = uibutton(topBar, 'Text', 'Next', 'Tag', 'aqNext', 'Tooltip', 'The next item', 'IconAlignment', 'right', ...
@@ -274,6 +291,10 @@ listWidth = 250;
 if options.FlagVisible && ispref('CarMesh3D', 'AnswerQueueListWidth')
     listWidth = getpref('CarMesh3D', 'AnswerQueueListWidth');
 end
+% (a width saved from a wider window is clamped to this one, so the page
+% always keeps at least 300 px: a saved 1363 px filled the whole window
+% and hid the page; Sean, 2026-11-28 08:19)
+listWidth = round(min(max(listWidth, 150), max(150, figureHandle.Position(3) - 46 - 12 - 300)));   % (46: the rail)
 bodyGrid = uigridlayout(mainGrid, [1 4], 'ColumnWidth', {0, listWidth, 8, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 2, ...
     'BackgroundColor', [1 1 1]);
 menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
@@ -332,9 +353,8 @@ removePictureButton.Layout.Column = 2;
 pictureFolder = fullfile(queueFolder, 'pictures');
 statusLabel = uilabel(pageGrid, 'Text', '', 'FontColor', [0.35 0.35 0.35], 'Tag', 'aqStatus');
 
-answerMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
-    Exit=@() delete(figureHandle), ExitTag='aqExit', FigNum=-1);
-settingsPanel = answerMenu.AddPanel('Shared GUI settings', [0.94 0.94 0.94]);
+answerMenu = shell.Menu;
+settingsPanel = shell.AddPanel('Shared GUI settings', char(9881), 'Shared GUI settings');
 fcn_CarMesh3D_makeSettingsPanel(settingsPanel, Used={'You'}, OnChange=@onSharedSetting, FigNum=-1);
 
 loadItems();
@@ -977,8 +997,15 @@ end
         end
     end
 
-    function setMenuWidth(width)
-        bodyGrid.ColumnWidth{1} = width;
+    function setMenuWidth(~)
+        % (the frame sizes the panel column itself)
+    end
+
+    function closeQueue()
+        % (the frame's close button and the window's X)
+        if isvalid(figureHandle)
+            delete(figureHandle);
+        end
     end
 
     %% The divider between the list and the page

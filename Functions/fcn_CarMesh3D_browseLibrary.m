@@ -292,6 +292,11 @@ function [selectedNames, browser, nextStep] = fcn_CarMesh3D_browseLibrary(option
 %   %   % its row highlighted and scrolled into view); the main window
 %   %   % passes its vehicle (T99, Sean 19:31)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_browseLibrary
+%   % * The shared window frame; Caller='main': picks one vehicle ("Use this
+%   %   % vehicle", close cancels), hides what belongs to the library (Sean 08:45)
+
 % TO-DO:
 %
 % 2026_11_22 by Sean Brennan, sbrennan@psu.edu
@@ -362,6 +367,7 @@ arguments
     options.DefaultVehicle = ''       % Returned (as a fresh copy) when none is selected; '' for the demo vehicle
     options.FlagWait = []                 % Wait for the window to close; [] for "when visible"
     options.FlagVisible = true            % false to build the window hidden
+    options.Caller = ''                   % 'main' when the main window opened it: pick one vehicle
     options.DataFolder = []           % The Data folder; [] for the one next to Functions
     options.FigNum = []               % Not used; -1 for fast mode
 end
@@ -471,9 +477,20 @@ if isempty(flagWait)
 end
 
 % The window, first (so the progress of drawing the pictures is shown)
-figureHandle = uifigure('Name', [functionName ': the vehicle library'], ...
-    'Position', fcn_INTERNAL_windowPosition(), 'Visible', fcn_INTERNAL_onOff(options.FlagVisible), ...
-    'Color', [0.97 0.97 0.97]);
+% (the frame every CarMesh3D window shares: the side rail, the title;
+% Sean 2026-11-28 09:20. Opened by the main window it picks one vehicle:
+% "Use this vehicle", or close to cancel; Sean 08:45)
+flagChild = strcmp(char(options.Caller), 'main');
+shellExit = @() closeWindow();
+exitTooltip = 'Close this window and return the selected vehicles'' MATLAB names';
+if flagChild
+    shellExit = @() cancelWindow();
+    exitTooltip = 'Close and return to CarMesh3D (keeps the vehicle you have)';
+end
+shell = fcn_CarMesh3D_windowShell(functionName, Role='viewer', Position=fcn_INTERNAL_windowPosition(), ...
+    FlagVisible=logical(options.FlagVisible), Exit=@() shellExit(), ExitTooltip=exitTooltip, FigNum=-1);
+figureHandle = shell.Figure;
+figureHandle.Color = [0.97 0.97 0.97];
 % (the title bar: this function's name and version; the rest under it)
 librarySubtitle = 'The vehicle library: tick "Select" on the vehicles wanted; their MATLAB names are returned when this window is closed';
 if ~isempty(options.Vehicles)
@@ -483,7 +500,11 @@ end
 if ~isempty(options.DataFolder)
     librarySubtitle = sprintf('%s. Data folder: %s', librarySubtitle, char(options.DataFolder));
 end
-contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, functionName, FigNum=-1, Subtitle=librarySubtitle);
+if flagChild
+    librarySubtitle = 'Pick a vehicle in the list, then "Use this vehicle"';
+end
+shell.SetSubtitle(librarySubtitle);
+contentPanel = shell.Content;
 mainGrid = uigridlayout(contentPanel, [3 1], 'RowHeight', {66, 44, '1x'}, ...
     'Padding', [10 8 10 8], 'RowSpacing', 6);
 
@@ -640,7 +661,7 @@ editButton = uibutton(toolGrid, 'Text', 'Edit labels', 'Tag', 'editLabels', ...
     'Tooltip', 'Open in the label painter, fcn_CarMesh3D_paintLabels (asks: the vehicle or a demo copy)', ...
     'ButtonPushedFcn', @(~,~) openPreviewed('edit'));
 reviewButton = uibutton(toolGrid, 'Text', 'Review', 'Tag', 'review', ...
-    'Tooltip', 'Open in the Model Reviewer, fcn_CarMesh3D_reviewVehicle (asks: the vehicle or a demo copy)', ...
+    'Tooltip', 'Open in the V&V window, fcn_CarMesh3D_reviewVehicle (asks: the vehicle or a demo copy)', ...
     'ButtonPushedFcn', @(~,~) openPreviewed('review'));
 % (the demo vehicle: the one the demos and tools use when no vehicle is
 % named; Q35/Q36 A. Saved on this computer only, by fcn_CarMesh3D_demoVehicle)
@@ -658,7 +679,21 @@ previewHint.Layout.Row = 6;
 toolGrid.Layout.Row = 7;
 demoGrid.Layout.Row = 8;
 
-figureHandle.CloseRequestFcn = @(~,~) closeWindow();
+if flagChild
+    % (one vehicle is picked: no multi-vehicle selection, no tools that
+    % open other windows, no library-wide demo setting; Sean 08:45)
+    mainGrid.RowHeight{2} = 0;
+    selectionGrid.Visible = 'off';
+    previewSelect.Visible = 'off';
+    toolGrid.Visible = 'off';
+    demoGrid.Visible = 'off';
+    previewGrid.RowHeight{5} = 0;
+    previewGrid.RowHeight{7} = 0;
+    previewGrid.RowHeight{8} = 0;
+    doneButton.Text = 'Use this vehicle';   % (named once the preview is shown: markUseButton)
+    doneButton.Tooltip = 'Open the vehicle shown at the right in CarMesh3D';
+    doneButton.ButtonPushedFcn = @(~,~) useThisVehicle();
+end
 % (the widths follow the window's size: in a small window the preview and
 % the top row's boxes shrink, so the table keeps a usable width)
 figureHandle.AutoResizeChildren = 'off';
@@ -680,7 +715,8 @@ browser = struct('Figure', figureHandle, 'Vehicles', vehicles, ...
     'Key', @(key, varargin) fcn_INTERNAL_key(figureHandle, key, varargin{:}), ...
     'CheckLayout', @() fcn_CarMesh3D_guiDriver(figureHandle, 'checkLayout'), ...
     'SelectRow', @selectRow, 'TickRow', @tickRow, 'SetSize', @setSize, ...
-    'UseAsDemo', @useAsDemo, 'UseRepoDemo', @useRepoDemo);
+    'UseAsDemo', @useAsDemo, 'UseRepoDemo', @useRepoDemo, 'UseThisVehicle', @useThisVehicle, 'Cancel', @cancelWindow, ...
+    'Returned', @getReturned, 'Shell', shell);
 
 loading.Close();   % (built: closed here, since the nested functions keep onCleanup from running while the window is open; T95 BUG, Sean 2026-11-27 02:39)
 if flagWait && options.FlagVisible
@@ -728,7 +764,10 @@ end
         [tableData, columnNames, tableRowVehicle] = fcn_INTERNAL_tableData(vehicles, shownOrder, flagSelected, groupKey, demoID);
         vehicleTable.Data = tableData;
         vehicleTable.ColumnName = columnNames;
-        vehicleTable.ColumnEditable = [true, false(1, numel(columnNames) - 1)];
+        % (a child of the main window picks one vehicle by clicking its row:
+        % no Select boxes to tick, which did nothing there; T104, Sean
+        % 22:14: a vehicle ticked, and the one shown was returned)
+        vehicleTable.ColumnEditable = [~flagChild, false(1, numel(columnNames) - 1)];
         vehicleTable.ColumnWidth = fcn_INTERNAL_columnWidths(columnNames);
         removeStyle(vehicleTable);
         % (the Status column's red, bold D: its cells are HTML)
@@ -894,7 +933,11 @@ end
         flagNarrow = windowWidth < 900;
         applyButton.Text = fcn_INTERNAL_pick(flagNarrow, 'Apply', 'Apply filter');
         clearFiltersButton.Text = fcn_INTERNAL_pick(flagNarrow, 'Clear', 'Clear filters');
-        doneButton.Text = fcn_INTERNAL_pick(flagNarrow, 'Done', 'Done: close and return');
+        if flagChild
+            markUseButton();
+        else
+            doneButton.Text = fcn_INTERNAL_pick(flagNarrow, 'Done', 'Done: close and return');
+        end
         flagNarrowPreview = previewWidth < 400;
         editButton.Text = fcn_INTERNAL_pick(previewWidth < 300, 'Edit', 'Edit labels');
         useDemoButton.Text = fcn_INTERNAL_pick(flagNarrowPreview, [char(9733) ' Use as demo'], [char(9733) ' Use as demo vehicle']);
@@ -962,6 +1005,17 @@ end
         arrangeList();
     end
 
+    function markUseButton()
+        % (a child of the main window: the button names the vehicle it uses)
+        if previewIndex > 0
+            doneButton.Text = sprintf('Use the %s', vehicles(previewIndex).Name);
+            doneButton.Enable = 'on';
+        else
+            doneButton.Text = 'Use this vehicle (click one)';
+            doneButton.Enable = 'off';
+        end
+    end
+
     function onTableEdit(event)
         % The Select column ticked or unticked (a group row cannot be)
         tableRow = event.Indices(1);
@@ -1001,6 +1055,9 @@ end
         picture3D.ImageSource = fcn_INTERNAL_pictureOrBlank(vehicle.Picture3D);
         picture2D.ImageSource = fcn_INTERNAL_pictureOrBlank(vehicle.Picture2D);
         previewDetails.Text = fcn_INTERNAL_detailsHTML(vehicle);
+        if flagChild
+            markUseButton();
+        end
         previewSelect.Enable = 'on';
         previewSelect.Value = flagSelected(previewIndex);
         set([viewButton, editButton, reviewButton], 'Enable', 'on');
@@ -1289,6 +1346,27 @@ end
             fprintf(1, ['%s: no vehicle was selected, so a fresh copy of the default test vehicle is returned:\n' ...
                 '    %s\n    (changes made to it are not saved to the vehicle)\n'], functionName, demoFiles.Folder);
         end
+    end
+
+    function useThisVehicle()
+        % (a child of the main window: the vehicle shown, alone)
+        if previewIndex > 0
+            result = {vehicles(previewIndex).ID};
+            flagResultFixed = true;
+        end
+        closeWindow();
+    end
+
+    function returned = getReturned()
+        % (what closing returned, once closed)
+        returned = result;
+    end
+
+    function cancelWindow()
+        % (a child of the main window, closed without a pick: nothing)
+        result = {};
+        flagResultFixed = true;
+        closeWindow();
     end
 
     function closeWindow()

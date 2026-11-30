@@ -142,6 +142,9 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %   % * The layout remembered on this computer (Q115 (B)): the main
 %   %   % window's place, each window's place by kind, and the viewers
 %   %   % that were open, reopened on any vehicle; LayoutFile for tests
+%   % * The window always closes: its close is a line of text that falls
+%   %   % back to deleting the window when its own close fails (a code
+%   %   % change while the window was open left it unclosable, 11-28)
 %   % * The rows as commands and gates (Q116 (B), Sean's chart of 21:27):
 %   %   % the first gate built, "Are lamps and glass labeled?" (automatic
 %   %   % check and the person's answer); its fix, "Mark lamps and glass";
@@ -152,6 +155,19 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %   %   % nothing ticked keeps the vehicle (T99, Sean 19:31)
 %   % * A working copy with no changes is made fresh on opening, with
 %   %   % no question (Claude, before Sean's first look)
+
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_main
+%   % * The shared window frame (fcn_CarMesh3D_windowShell): side rail with Working copy,
+%   %   % Viewers, Window layout, Settings (the shared settings panel) and Help; the
+%   %   % ladder (gates between the buttons, two marks per row, status beside); the
+%   %   % progress bar under the title (layout D); the switch note; Arrange windows;
+%   %   % Caller='main' for every child; quiet builds (Sean 08:42 to 09:46)
+
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_main
+%   % * T101 fixes: the switch note on every switch; the next gate in red;
+%   %   % a line saying what a closed gate window's answer did
 
 % TO-DO:
 %
@@ -170,6 +186,7 @@ arguments
     options.FlagWait = false
     options.FlagVisible = true
     options.LayoutFile = ''
+    options.SwitchNote = []     % Set when the vehicle was switched from another main window: the note's small print
     options.FigNum = []
 end
 
@@ -324,106 +341,190 @@ rowActionHelp = {'In the browser. (fcn_CarMesh3D_browseLibrary)', ...
     'The V&V summary of every gate. (fcn_CarMesh3D_reviewVehicle)', ...
     'Commit the vehicle: the working copy into its own folder. (fcn_CarMesh3D_main, Commit)'};
 rowQuestionHelp = {'Validate import. (fcn_CarMesh3D_importReport, fcn_CarMesh3D_assess_lampsAndGlass)', ...
-    'No red faces left. (fcn_CarMesh3D_outwardSides: to build)', 'Dimension checks pass. (the build''s checks: to build)', ...
+    'No red faces left. (fcn_CarMesh3D_assess_faceDirections)', 'Dimension checks pass. (the build''s checks: to build)', ...
     'FMVSS 108 set present. (lamp kinds: to build)', 'Each with a source. (fcn_CarMesh3D_lampSources: to build)', ...
     'Every gate answered Yes. (fcn_CarMesh3D_reviewVehicle)', ''};
 rowQuestions = {'Are lamps and glass labeled?', 'Do all faces point out?', 'Does the mesh match specs?', ...
     'Does every lamp have a kind?', 'Is every lamp wired?', 'Do you sign it off?', ''};
-rowFix = {'Mark lamps and glass', '', '', '', '', '', ''};
+rowFix = {'Mark lamps and glass', 'Turn faces outward', '', '', '', '', ''};
 checkNames = {'Labels', 'Dimensions', 'Orientation', 'Detail levels', 'Outline'};
 marks = repmat({''}, 1, 10);      % (the checks behind the gates, one per old step)
 rowMarks = repmat({''}, 1, 7);    % (each row's gate: 'done', 'outOfDate', 'notDone', 'failed', 'cannotStart')
 gateOne = struct('Auto', false, 'Human', '', 'Mark', '', 'Text', '');
+gateTwo = struct('Auto', false, 'Human', '', 'Mark', '', 'Text', '', 'Who', '');
+checkTwoKey = [];
+checkTwoResult = [];
+actionMarks = repmat({''}, 1, 7);  % (each row's action: done, out of date, not done)
+gateMarks = repmat({''}, 1, 7);    % (each row's gate: '' while its check is not built)
+lastNote = [];
+flagClosingChildren = false;   % (closing its children itself: their close notes wait)
+linkEntries = struct('Figure', {}, 'Axes', {}, 'Linked', {}, 'Button', {});   % (the windows that turn together)
+flagLinkBusy = false;
+linkableNames = {'Labels', 'Orientation', 'Turn Faces Outward', 'Name Each Lamp', 'Mark Lamps and Glass'};   % (the windows with one 3D view; not Outline, a top view, nor Dimensions or Detail levels, with many fixed views)
 
-%%%% The window: a title bar; a top bar (the menu, Commit, Discard, the
-%%%% status); the steps; a hint line
-visibleText = 'on';
-if ~options.FlagVisible
-    visibleText = 'off';
-end
-figureHandle = uifigure('Name', 'CarMesh3D', 'Position', [60 80 900 640], ...
-    'Visible', visibleText, 'Tag', 'mainWindow');
+%%%% The window: the side rail (Working copy, Viewers, Window layout,
+%%%% Settings, Help), the title "CarMesh3D — vehicle", a status line, the
+%%%% ladder of rows, a hint line (style C1, Sean 2026-11-28 09:07 to 09:20)
+shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_main', Role='main', Vehicle=vehicleFiles.Name, ...
+    Position=[60 80 980 700], FlagVisible=options.FlagVisible, Exit=@() closeWindow(), Tag='mainWindow', FigNum=-1);
+figureHandle = shell.Figure;
 setappdata(groot, 'CarMesh3D_mainWindow', figureHandle);
-contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_main', Subtitle=vehicleFiles.Name, FigNum=-1);
-rootGrid = uigridlayout(contentPanel, [4 1], 'RowHeight', {36, 24, '1x', 20}, 'Padding', [6 4 6 4], 'RowSpacing', 3);
-topGrid = uigridlayout(rootGrid, [1 7], 'ColumnWidth', {90, 90, 90, 90, 130, 70, '1x'}, 'Padding', [0 2 0 2], 'ColumnSpacing', 6);
-menuButton = uibutton(topGrid, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'FontSize', 13, 'Tag', 'mainMenu', ...
-    'Tooltip', 'Settings and Help (pick an open one again to close it)');
-uibutton(topGrid, 'Text', 'Commit', 'FontWeight', 'bold', 'BackgroundColor', [0.85 0.95 0.85], 'Tag', 'mainCommit', ...
-    'ButtonPushedFcn', @(~,~) commitWork(true), 'Tooltip', 'Put the working copy into the vehicle''s own folder (Save to the library).');
-uibutton(topGrid, 'Text', 'Discard', 'Tag', 'mainDiscard', 'ButtonPushedFcn', @(~,~) discardWork(true), ...
-    'Tooltip', 'Throw the working copy away and start again from the vehicle''s committed files (asks first).');
-uibutton(topGrid, 'Text', 'Save view', 'Tag', 'mainSaveView', 'ButtonPushedFcn', @(~,~) saveView(), ...
-    'Tooltip', 'Save the open windows'' places and the settings, to open the same view later.');
-% (viewers: any number, at any step; looking finishes nothing, so they
-% are not a row)
-checksDropdown = uidropdown(topGrid, 'Items', checkNames, 'Value', 'Labels', 'Tag', 'mainChecksWhich', ...
-    'Tooltip', 'Which viewer the View button opens (each press opens a new one).');
-uibutton(topGrid, 'Text', 'View', 'Tag', 'mainView', 'ButtonPushedFcn', @(~,~) openViewer(checksDropdown.Value), ...
-    'Tooltip', 'Open a viewer of the working copy (any number at once).');
-statusLabel = uilabel(topGrid, 'Text', '', 'Interpreter', 'html', 'FontSize', 12, 'Tag', 'mainStatus');
-workLabel = uilabel(rootGrid, 'Text', '', 'Interpreter', 'html', 'FontSize', 11, 'Tag', 'mainWorking');
-bodyGrid = uigridlayout(rootGrid, [1 2], 'ColumnWidth', {0, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
-menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
-panelMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
-    Exit=@() closeWindow(), ExitTag='mainExit', FigNum=-1);
-settingsPanel = panelMenu.AddPanel('Settings', [0.93 0.95 1]);
-helpPanel = panelMenu.AddPanel('Help: the process', [0.95 0.95 0.95]);
-stepsPanel = uipanel(bodyGrid, 'Title', 'Do this, then check (each Yes unlocks the next row)', 'FontWeight', 'bold', 'BackgroundColor', 'w');
+workPanel = shell.AddPanel('Working copy', char(8644), 'Working copy: what changed, Commit, Discard');
+viewersPanel = shell.AddPanel('Viewers', char(9678), 'Open a viewer of the working copy (any number at once)');
+layoutPanel = shell.AddPanel('Window layout', char(8862), 'Arrange the windows; save the view');
+settingsPanel = shell.AddPanel('Settings', char(9881), 'Settings: this window''s, and those every window shares');
+helpPanel = shell.AddPanel('Help: the process', '?', 'Help: the process, step by step');
+railButtons = shell.RailButtons();
+railButtons(1).Tag = 'mainMenu';   % (the rail's first icon: the old ☰ Menu's tag, kept for tests)
+
+rootGrid = uigridlayout(shell.Content, [4 1], 'RowHeight', {10, 22, '1x', 22}, 'Padding', [12 2 12 4], 'RowSpacing', 4, ...
+    'BackgroundColor', [1 1 1]);
+% The progress bar under the title: one segment per gate, and what is next
+% (layout D, Sean 2026-11-28 09:45)
+progressGrid = uigridlayout(rootGrid, [1 6], 'ColumnWidth', repmat({'1x'}, 1, 6), 'Padding', [0 0 0 0], ...
+    'ColumnSpacing', 3, 'BackgroundColor', [1 1 1]);
+progressSegments = gobjects(1, 6);
+for ith_segment = 1:6
+    progressSegments(ith_segment) = uipanel(progressGrid, 'BorderType', 'none', 'BackgroundColor', [0.85 0.85 0.85], ...
+        'Tag', sprintf('mainProgress%d', ith_segment), 'Tooltip', rowQuestions{ith_segment});
+end
+progressLine = uigridlayout(rootGrid, [1 2], 'ColumnWidth', {'1x', 'fit'}, 'Padding', [0 0 0 0], 'BackgroundColor', [1 1 1]);
+progressLabel = uilabel(progressLine, 'Text', '', 'Interpreter', 'html', 'FontSize', 12, 'FontColor', [0.35 0.35 0.35], ...
+    'Tag', 'mainProgressText');
+statusLabel = uilabel(progressLine, 'Text', '', 'Interpreter', 'html', 'FontSize', 12, 'Tag', 'mainStatus', ...
+    'HorizontalAlignment', 'right', 'Tooltip', 'The working copy: open its panel (the first icon on the rail) to Commit or Discard');
+stepsPanel = uipanel(rootGrid, 'BorderType', 'none', 'BackgroundColor', 'w');
 hintLabel = uilabel(rootGrid, 'Text', '', 'Interpreter', 'html', 'FontColor', [0.35 0.35 0.35], 'Tag', 'mainHint');
 
-% The rows: the gate's mark, the command, the gate (its question and
-% status), its Check button, and what to do if the answer is No
-stepsGrid = uigridlayout(stepsPanel, [8 5], 'RowHeight', [{18}, repmat({48}, 1, 7)], 'ColumnWidth', {28, 170, '1x', 70, 160}, ...
-    'Padding', [8 8 8 8], 'RowSpacing', 6, 'ColumnSpacing', 8, 'Scrollable', 'on', 'BackgroundColor', 'w');
-headerTexts = {'', 'Do this', 'Then check', '', 'If No'};
-for ith_header = 1:5
-    uilabel(stepsGrid, 'Text', headerTexts{ith_header}, 'FontWeight', 'bold', 'FontColor', [0.35 0.35 0.35]);
-end
+% The ladder (Sean 09:05: the gates between the buttons; the status beside
+% each button): an action row, then its gate on the line below it, then the
+% next action. Columns: the mark, the button, its status, and (gates) the fix
+numLadderRows = 13;
+stepsGrid = uigridlayout(stepsPanel, [numLadderRows 4], 'RowHeight', repmat({34}, 1, numLadderRows), ...
+    'ColumnWidth', {28, 300, '1x', 170}, 'Padding', [4 6 4 6], 'RowSpacing', 2, 'ColumnSpacing', 8, ...
+    'Scrollable', 'on', 'BackgroundColor', 'w');
 markLabels = gobjects(1, 7);
 stepButtons = gobjects(1, 7);
 stepStatus = gobjects(1, 7);
-checkButtons = gobjects(1, 7);
-fixButtons = gobjects(1, 7);
+gateLines = gobjects(1, 6);
+checkButtons = gobjects(1, 6);
+gateStatus = gobjects(1, 6);
+fixButtons = gobjects(1, 6);
 for ith_step = 1:7
+    ladderRow = 2*ith_step - 1;
     markLabels(ith_step) = uilabel(stepsGrid, 'Text', '', 'FontSize', 18, 'HorizontalAlignment', 'center', ...
         'Tag', sprintf('mainMark%d', ith_step));
-    stepButtons(ith_step) = uibutton(stepsGrid, 'Text', rowActions{ith_step}, 'FontWeight', 'bold', ...
+    markLabels(ith_step).Layout.Row = ladderRow;
+    markLabels(ith_step).Layout.Column = 1;
+    stepButtons(ith_step) = uibutton(stepsGrid, 'Text', rowActions{ith_step}, 'FontWeight', 'bold', 'FontSize', 13, ...
         'HorizontalAlignment', 'left', 'Tag', sprintf('mainStep%d', ith_step), 'Tooltip', rowActionHelp{ith_step}, ...
         'ButtonPushedFcn', @(~,~) openStep(ith_step));
-    stepStatus(ith_step) = uilabel(stepsGrid, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', ...
-        'Tag', sprintf('mainStatus%d', ith_step), 'Tooltip', rowQuestionHelp{ith_step});
-    checkButtons(ith_step) = uibutton(stepsGrid, 'Text', 'Check', 'Tag', sprintf('mainCheck%d', ith_step), ...
-        'ButtonPushedFcn', @(~,~) checkGate(ith_step), 'Visible', matlab.lang.OnOffSwitchState(ith_step == 1), ...
-        'Tooltip', sprintf('Answer the gate''s question: %s %s', rowQuestions{ith_step}, rowQuestionHelp{ith_step}));
+    stepButtons(ith_step).Layout.Row = ladderRow;
+    stepButtons(ith_step).Layout.Column = 2;
+    stepStatus(ith_step) = uilabel(stepsGrid, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', 'FontSize', 12, ...
+        'Tag', sprintf('mainStatus%d', ith_step));
+    stepStatus(ith_step).Layout.Row = ladderRow;
+    stepStatus(ith_step).Layout.Column = [3 4];
+    if ith_step == 7
+        break;
+    end
+    % (the gate under this row: a line down the left, then its question)
+    gateLines(ith_step) = uilabel(stepsGrid, 'Text', char(9474), 'FontSize', 20, 'HorizontalAlignment', 'center', ...
+        'FontColor', [0.6 0.6 0.6]);
+    gateLines(ith_step).Layout.Row = ladderRow + 1;
+    gateLines(ith_step).Layout.Column = 1;
+    checkButtons(ith_step) = uibutton(stepsGrid, 'Text', rowQuestions{ith_step}, 'HorizontalAlignment', 'left', ...
+        'FontSize', 12, 'Tag', sprintf('mainCheck%d', ith_step), 'ButtonPushedFcn', @(~,~) checkGate(ith_step), ...
+        'Tooltip', sprintf('Check: %s %s', rowQuestions{ith_step}, rowQuestionHelp{ith_step}));
+    checkButtons(ith_step).Layout.Row = ladderRow + 1;
+    checkButtons(ith_step).Layout.Column = 2;
+    gateStatus(ith_step) = uilabel(stepsGrid, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', 'FontSize', 11, ...
+        'FontColor', [0.35 0.35 0.35], 'Tag', sprintf('mainGateStatus%d', ith_step));
+    gateStatus(ith_step).Layout.Row = ladderRow + 1;
+    gateStatus(ith_step).Layout.Column = 3;
     if isempty(rowFix{ith_step})
-        fixButtons(ith_step) = uilabel(stepsGrid, 'Text', fcn_INTERNAL_pick(ith_step < 7, 'Do it again', ''), ...
-            'FontColor', [0.45 0.45 0.45]);
+        fixButtons(ith_step) = uilabel(stepsGrid, 'Text', '');
     else
         fixButtons(ith_step) = uibutton(stepsGrid, 'Text', rowFix{ith_step}, 'Tag', sprintf('mainFix%d', ith_step), ...
             'ButtonPushedFcn', @(~,~) fixGate(ith_step), ...
-            'Tooltip', 'Mark the lamps and the glass apart from the body, then Check again. (fcn_CarMesh3D_paintLabels)');
+            'Tooltip', 'Mark the lamps and the glass apart from the body, then check again. (fcn_CarMesh3D_paintLabels)');
     end
+    fixButtons(ith_step).Layout.Row = ladderRow + 1;
+    fixButtons(ith_step).Layout.Column = 4;
 end
 
-% Settings
-settingsGrid = uigridlayout(settingsPanel, [4 1], 'RowHeight', {22, 26, 40, '1x'}, 'Padding', [8 8 8 8], ...
-    'RowSpacing', 4, 'Scrollable', 'on', 'BackgroundColor', [0.93 0.95 1]);
-uilabel(settingsGrid, 'Text', 'Start with which vehicle?', 'FontWeight', 'bold');
-startGroup = uibuttongroup(settingsGrid, 'BorderType', 'none', 'Tag', 'mainStartWith', 'BackgroundColor', [0.93 0.95 1], ...
+% Working copy
+workGrid = uigridlayout(workPanel, [6 2], 'RowHeight', {40, 30, 30, 22, '1x', 50}, 'ColumnWidth', {'1x', '1x'}, ...
+    'Padding', [8 8 8 8], 'RowSpacing', 6, 'BackgroundColor', [1 1 1]);
+workSummary = uilabel(workGrid, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', 'Tag', 'mainWorkSummary');
+workSummary.Layout.Column = [1 2];
+commitButton = uibutton(workGrid, 'Text', 'Commit', 'FontWeight', 'bold', 'BackgroundColor', [0.85 0.95 0.85], 'Tag', 'mainCommit', ...
+    'ButtonPushedFcn', @(~,~) commitWork(true), 'Tooltip', 'Put the working copy into the vehicle''s own folder (Save to the library).');
+commitButton.Layout.Row = 2;
+discardButton = uibutton(workGrid, 'Text', 'Discard', 'Tag', 'mainDiscard', 'ButtonPushedFcn', @(~,~) discardWork(true), ...
+    'Tooltip', 'Throw the working copy away and start again from the vehicle''s committed files (asks first).');
+discardButton.Layout.Row = 2;
+changedHeading = uilabel(workGrid, 'Text', 'Files changed:', 'FontWeight', 'bold');
+changedHeading.Layout.Row = 4;
+workList = uitextarea(workGrid, 'Editable', 'off', 'Value', {''}, 'FontSize', 11, 'Tag', 'mainWorkList');
+workList.Layout.Row = 5;
+workList.Layout.Column = [1 2];
+workLabel = uilabel(workGrid, 'Text', '', 'WordWrap', 'on', 'FontSize', 10, 'FontColor', [0.4 0.4 0.4], 'Tag', 'mainWorking');
+workLabel.Layout.Row = 6;
+workLabel.Layout.Column = [1 2];
+
+% Viewers (any number, at any step; looking finishes nothing, so they are
+% not a row)
+viewersGrid = uigridlayout(viewersPanel, [numel(checkNames) + 1, 1], 'RowHeight', [{36}, repmat({30}, 1, numel(checkNames))], ...
+    'Padding', [8 8 8 8], 'RowSpacing', 6, 'BackgroundColor', [1 1 1]);
+uilabel(viewersGrid, 'Text', 'Each press opens a new viewer of the working copy.', 'WordWrap', 'on', 'FontColor', [0.35 0.35 0.35], ...
+    'Tag', 'mainView');
+for ith_view = 1:numel(checkNames)
+    uibutton(viewersGrid, 'Text', checkNames{ith_view}, 'HorizontalAlignment', 'left', ...
+        'Tag', ['mainView_' strrep(checkNames{ith_view}, ' ', '')], 'UserData', checkNames{ith_view}, ...
+        'ButtonPushedFcn', @(source,~) openViewer(source.UserData));
+end
+
+% Window layout (Sean 08:09: every arrangement offered, each user picks)
+layoutNames = fcn_INTERNAL_layoutNames();
+layoutGrid = uigridlayout(layoutPanel, [5 1], 'RowHeight', {22, 30, 34, 20, 34}, 'Padding', [8 8 8 8], ...
+    'RowSpacing', 6, 'BackgroundColor', [1 1 1]);
+uilabel(layoutGrid, 'Text', 'Arrange the open windows:', 'FontWeight', 'bold');
+layoutDropdown = uidropdown(layoutGrid, 'Items', layoutNames, 'Value', fcn_INTERNAL_layoutChoice(layoutNames, options.FlagVisible), ...
+    'Tag', 'mainLayoutChoice', 'ValueChangedFcn', @(source,~) setLayoutChoice(source.Value));
+uibutton(layoutGrid, 'Text', 'Arrange windows', 'Tag', 'mainArrange', 'ButtonPushedFcn', @(~,~) arrangeWindows(layoutDropdown.Value), ...
+    'Tooltip', 'Move the main window and the windows it opened into the chosen arrangement.');
+uilabel(layoutGrid, 'Text', '');
+uibutton(layoutGrid, 'Text', 'Save view', 'Tag', 'mainSaveView', 'ButtonPushedFcn', @(~,~) saveView(), ...
+    'Tooltip', 'Save the open windows'' places and the settings, to open the same view later.');
+
+% Settings: this window's own, then the panel every window shares (Sean
+% 08:42: the same settings panel as the other GUIs)
+settingsOuter = uigridlayout(settingsPanel, [2 1], 'RowHeight', {96, 1300}, 'Padding', [0 0 0 0], 'RowSpacing', 6, ...
+    'Scrollable', 'on', 'BackgroundColor', [1 1 1]);
+mainSettingsGrid = uigridlayout(settingsOuter, [3 1], 'RowHeight', {22, 26, '1x'}, 'Padding', [8 8 8 4], ...
+    'RowSpacing', 4, 'BackgroundColor', [0.96 0.96 0.96]);
+uilabel(mainSettingsGrid, 'Text', 'This window: start with which vehicle?', 'FontWeight', 'bold');
+startGroup = uibuttongroup(mainSettingsGrid, 'BorderType', 'none', 'Tag', 'mainStartWith', 'BackgroundColor', [0.96 0.96 0.96], ...
     'SelectionChangedFcn', @(source, ~) setStartWith(source.SelectedObject.UserData));
 uiradiobutton(startGroup, 'Text', 'The default', 'UserData', 'default', 'Position', [4 2 110 20], 'Tag', 'mainStartWith_default');
 uiradiobutton(startGroup, 'Text', 'The last used', 'UserData', 'last', 'Position', [120 2 120 20], 'Tag', 'mainStartWith_last');
-% (Turn all views together globally? comes back with its switch, in step 2
-% of the plan: T99, Sean 21:01, no line without a control)
-uilabel(settingsGrid, 'Text', sprintf('Working copies and saved views: %s', workingRoot), 'WordWrap', 'on', 'FontSize', 10);
+uilabel(mainSettingsGrid, 'Text', sprintf('Working copies and saved views: %s', workingRoot), 'WordWrap', 'on', 'FontSize', 10);
 fcn_INTERNAL_selectStartWith(startGroup);
+sharedSettingsPanel = uipanel(settingsOuter, 'BorderType', 'none', 'Tag', 'mainSharedSettings');
+fcn_CarMesh3D_makeSettingsPanel(sharedSettingsPanel, Used={'You', 'Demo vehicle'}, Band=[1 1 1], FigNum=-1);
 
 % Help
-helpGrid = uigridlayout(helpPanel, [1 1], 'Padding', [8 8 8 8], 'Scrollable', 'on', 'BackgroundColor', [0.95 0.95 0.95]);
+helpGrid = uigridlayout(helpPanel, [1 1], 'Padding', [8 8 8 8], 'Scrollable', 'on', 'BackgroundColor', [1 1 1]);
 uilabel(helpGrid, 'Interpreter', 'html', 'WordWrap', 'on', 'VerticalAlignment', 'top', 'Text', fcn_INTERNAL_helpText());
 
-set(figureHandle, 'CloseRequestFcn', @(~,~) closeWindow(), 'WindowKeyPressFcn', @onKey);
+% (the close is text, run in the base workspace, not a handle into this
+% file: a handle into this file breaks when the file is changed while the
+% window is open, and the window then cannot be closed (Sean, 2026-11-28
+% 08:15). If the window's own close fails, the window is deleted.)
+set(figureHandle, 'CloseRequestFcn', ['try, zzMainHooks = get(gcbf, ''UserData''); zzMainHooks.Close(); ' ...
+    'catch, delete(gcbf); if isappdata(groot, ''CarMesh3D_mainWindow''), rmappdata(groot, ''CarMesh3D_mainWindow''); end, end; ' ...
+    'clear zzMainHooks'], 'WindowKeyPressFcn', @onKey);
 refresh();
 if flagResumed
     setHint('Resumed the unfinished working copy. Commit puts it into the vehicle''s folder; Discard throws it away.');
@@ -439,11 +540,20 @@ window = struct('Figure', figureHandle, ...
     'Marks', @getMarks, 'Step', @openStep, 'Check', @checkGate, 'Fix', @fixGate, 'View', @openViewer, 'Build', @() buildWork(), 'Commit', @() commitWork(false), ...
     'Discard', @() discardWork(false), 'Changes', @changedFiles, 'Children', @getChildren, ...
     'WorkingFolder', @() workFolder, 'VehicleFolder', @() vehicleFiles.Folder, 'Refresh', @refresh, ...
-    'SaveView', @saveView, 'Close', @closeWindow);
+    'SaveView', @saveView, 'Close', @closeWindow, 'Shell', shell, 'ActionMarks', @getActionMarks, ...
+    'GateMarks', @getGateMarks, 'Arrange', @arrangeWindows, 'PickVehicle', @pickVehicle, 'Note', @getNote, 'NoChoice', @onNoChoice, 'Links', @getLinks, 'ToggleLink', @toggleLink);
 figureHandle.UserData = window;
 viewState = [];
 loading.Close();
 applyLayout();
+if ischar(options.SwitchNote) || isstring(options.SwitchNote)   % (set, even to '': every switch shows the note; T101)
+    % (the vehicle was switched: a short note, gone in about 1.5 s; Sean 09:05)
+    smallPrint = fcn_INTERNAL_pick(flagResumed, 'Resuming your unfinished working copy.', 'Starting a fresh working copy.');
+    if ~isempty(char(options.SwitchNote))
+        smallPrint = sprintf('%s %s', char(options.SwitchNote), smallPrint);
+    end
+    lastNote = fcn_INTERNAL_switchNote(sprintf('Switching to the %s', vehicleFiles.Name), smallPrint, options.FlagVisible);
+end
 
 if options.FlagWait && options.FlagVisible && isvalid(figureHandle)
     uiwait(figureHandle);
@@ -456,8 +566,9 @@ end
 
     %% The marks
     function refresh()
-        % Each row's gate, from the working copy's files (rule G40: the
-        % item's data is the truth)
+        % Each row's two marks, from the working copy's files (rule G40:
+        % the item's data is the truth): the action's (done, out of date,
+        % not done) and its gate's (passed, failed, not checked)
         if ~isvalid(figureHandle)
             return;
         end
@@ -467,32 +578,128 @@ end
         % (old step -> row: faces 4 -> 2, build 5 -> 3, lamp kinds 6 -> 4,
         % lamp functions 7 -> 5, V&V 9 -> 6, commit 10 -> 7)
         rowMarks = [{gateOne.Mark}, marks([4 5 6 7 9 10])];
-        rowTexts = [{gateOne.Text}, texts([4 5 6 7 9 10])];
-        symbols = struct('done', {char(10004)}, 'outOfDate', {char(9888)}, 'notDone', {char(9675)}, ...
-            'cannotStart', {char(8856)}, 'failed', {char(10008)});
-        colors = struct('done', [0.12 0.55 0.2], 'outOfDate', [0.85 0.45 0], 'notDone', [0.5 0.5 0.5], ...
-            'cannotStart', [0.7 0.7 0.7], 'failed', [0.75 0.1 0.1]);
+        actionMarks = [{'done'}, marks([4 5 6 7 9 10])];
+        actionTexts = [{vehicleFiles.Name}, texts([4 5 6 7 9 10])];
+        % (the second gate, "Do all faces point out?": checked once the
+        % first has passed and the face flips are saved; T100, Sean 14:52)
+        if strcmp(gateOne.Mark, 'done') && strcmp(marks{4}, 'done')
+            gateTwo = fcn_INTERNAL_gateCheck(@fcn_CarMesh3D_assess_faceDirections, 'faceDirections', workFolder, workFiles, 'the faces turned', checkTwo());
+        else
+            gateTwo = struct('Auto', false, 'Human', '', 'Mark', 'notDone', 'Who', '', ...
+                'Text', 'Checked once "Turn faces outward" is saved (Save and return).');
+        end
+        gateMarks = [{gateOne.Mark}, {gateTwo.Mark}, repmat({''}, 1, 4)];
+        gateTexts = [{gateOne.Text}, {gateTwo.Text}, repmat({'<i>This check is still to be built.</i>'}, 1, 4)];
+        [symbols, colors] = fcn_INTERNAL_markStyle();
+        currentRow = 0;
         for ith_row = 1:7
-            if isempty(rowMarks{ith_row})
+            if isempty(actionMarks{ith_row})
                 markLabels(ith_row).Text = '';
             else
-                markLabels(ith_row).Text = symbols.(rowMarks{ith_row});
-                markLabels(ith_row).FontColor = colors.(rowMarks{ith_row});
+                markLabels(ith_row).Text = symbols.(actionMarks{ith_row});
+                markLabels(ith_row).FontColor = colors.(actionMarks{ith_row});
             end
-            stepButtons(ith_row).Enable = matlab.lang.OnOffSwitchState(~strcmp(rowMarks{ith_row}, 'cannotStart') && rowUnlocked(ith_row));
-            question = '';
-            if ~isempty(rowQuestions{ith_row})
-                question = sprintf('<b>%s</b><br>', rowQuestions{ith_row});
+            flagOpen = ~strcmp(actionMarks{ith_row}, 'cannotStart') && rowUnlocked(ith_row);
+            stepButtons(ith_row).Enable = matlab.lang.OnOffSwitchState(flagOpen);
+            if ~flagOpen && ~rowUnlocked(ith_row)
+                stepStatus(ith_row).Text = sprintf('<font color="#888888">Opens once "%s" is answered Yes.</font>', rowQuestions{ith_row - 1});
+            else
+                stepStatus(ith_row).Text = actionTexts{ith_row};
             end
-            stepStatus(ith_row).Text = [question rowTexts{ith_row}];
+            if currentRow == 0 && flagOpen && ~strcmp(actionMarks{ith_row}, 'done')
+                currentRow = ith_row;
+            end
+            if ith_row == 7
+                break;
+            end
+            % (the gate under the row)
+            gateMark = gateMarks{ith_row};
+            checkButtons(ith_row).FontWeight = 'normal';
+            if isempty(gateMark)
+                checkButtons(ith_row).Text = sprintf('%s  %s', char(9675), rowQuestions{ith_row});
+                checkButtons(ith_row).FontColor = [0.55 0.55 0.55];
+                checkButtons(ith_row).Enable = 'off';
+            else
+                gateSymbol = symbols.(gateMark);
+                if strcmp(gateMark, 'done')
+                    checkButtons(ith_row).Text = sprintf('%s  %s Yes', gateSymbol, rowQuestions{ith_row});
+                    checkButtons(ith_row).BackgroundColor = [0.88 0.95 0.86];
+                elseif strcmp(gateMark, 'failed')
+                    checkButtons(ith_row).Text = sprintf('%s  %s No', gateSymbol, rowQuestions{ith_row});
+                    checkButtons(ith_row).BackgroundColor = [0.98 0.88 0.88];
+                else
+                    checkButtons(ith_row).Text = sprintf('%s  %s', gateSymbol, rowQuestions{ith_row});
+                    checkButtons(ith_row).BackgroundColor = [0.96 0.96 0.96];
+                end
+                checkButtons(ith_row).FontColor = colors.(gateMark);
+                checkButtons(ith_row).Enable = 'on';
+                if currentRow == 0 && ~strcmp(gateMark, 'done')
+                    currentRow = -ith_row;   % (the gate is where the work is)
+                end
+            end
+            gateStatus(ith_row).Text = gateTexts{ith_row};
+            if ith_row == 2 && ~isempty(gateTwo.Human)
+                checkButtons(2).Tooltip = sprintf('Answered %s%s. Click to check again. %s', char(gateTwo.Human), gateTwo.Who, rowQuestionHelp{2});
+            end
+            if ith_row == 1 && ~isempty(gateOne.Human)
+                checkButtons(1).Tooltip = sprintf('Answered %s%s. Click to check again. %s', char(gateOne.Human), gateOne.Who, rowQuestionHelp{1});
+            end
         end
         % (the fix: open until the gate passes)
-        fixButtons(1).Enable = matlab.lang.OnOffSwitchState(~strcmp(rowMarks{1}, 'done'));
-        numChanged = numel(changedFiles());
-        if numChanged == 0
-            statusLabel.Text = 'No changes';
+        fixButtons(1).Enable = matlab.lang.OnOffSwitchState(~strcmp(gateMarks{1}, 'done'));
+        fixButtons(2).Enable = matlab.lang.OnOffSwitchState(strcmp(gateMarks{2}, 'failed'));
+        % (you are here: the first row, or gate, with work left)
+        for ith_row = 1:7
+            stepButtons(ith_row).BackgroundColor = [0.96 0.96 0.96];
+        end
+        if currentRow > 0
+            stepButtons(currentRow).BackgroundColor = [0.85 0.91 0.99];
+        elseif currentRow < 0
+            % (the gate is next: drawn as the thing to do, in red, not
+            % greyed; Sean, T101, 13:13)
+            nextGate = -currentRow;
+            checkButtons(nextGate).BackgroundColor = [0.99 0.9 0.9];
+            checkButtons(nextGate).FontColor = [0.72 0.1 0.1];
+            checkButtons(nextGate).FontWeight = 'bold';
+            if ~strcmp(gateMarks{nextGate}, 'failed')
+                checkButtons(nextGate).Text = sprintf('%s  %s  (check next)', char(9675), rowQuestions{nextGate});
+            end
+        end
+        % (the progress bar: one segment per gate; and what is next)
+        segmentColors = struct('done', [0.39 0.6 0.13], 'failed', [0.89 0.29 0.29], 'outOfDate', [0.37 0.37 0.35], ...
+            'notDone', [0.85 0.85 0.85], 'cannotStart', [0.85 0.85 0.85]);
+        numPassed = 0;
+        for ith_gate = 1:6
+            gateMark = gateMarks{ith_gate};
+            if isempty(gateMark)
+                progressSegments(ith_gate).BackgroundColor = [0.92 0.92 0.92];
+                progressSegments(ith_gate).Tooltip = sprintf('%s (this check is still to be built)', rowQuestions{ith_gate});
+            else
+                progressSegments(ith_gate).BackgroundColor = segmentColors.(gateMark);
+                progressSegments(ith_gate).Tooltip = rowQuestions{ith_gate};
+                numPassed = numPassed + strcmp(gateMark, 'done');
+            end
+        end
+        if currentRow > 0
+            nextText = sprintf('next: %s', lower(rowActions{currentRow}));
+        elseif currentRow < 0 && strcmp(gateMarks{-currentRow}, 'failed') && ~isempty(rowFix{-currentRow})
+            nextText = sprintf('next: %s', lower(rowFix{-currentRow}));
+        elseif currentRow < 0
+            nextText = sprintf('next: check "%s"', rowQuestions{-currentRow});
         else
-            statusLabel.Text = sprintf('<font color="#b05000"><b>Not committed:</b> %d file(s) changed</font>', numChanged);
+            nextText = 'every step is done';
+        end
+        progressLabel.Text = sprintf('<b>%d of 6 checks passed</b> %s %s', numPassed, char(183), nextText);
+        files = changedFiles();
+        numChanged = numel(files);
+        if numChanged == 0
+            statusLabel.Text = 'Working copy: no changes';
+            workSummary.Text = 'No changes: the working copy is the same as the vehicle''s folder.';
+            workList.Value = {''};
+        else
+            statusLabel.Text = sprintf('Working copy: <b>%d file(s) not committed</b>', numChanged);
+            workSummary.Text = sprintf('<b>%d file(s) changed</b>, not yet committed into the vehicle''s folder.', numChanged);
+            workList.Value = files(:);
         end
         workLabel.Text = sprintf('Working copy: %s', workFolder);
     end
@@ -504,12 +711,29 @@ end
         flagUnlocked = true;
         if rowNumber == 2
             flagUnlocked = strcmp(rowMarks{1}, 'done');
+        elseif rowNumber == 3
+            flagUnlocked = strcmp(gateMarks{2}, 'done');   % (the build waits for "Do all faces point out?")
         end
     end
 
     function marksOut = getMarks()
         refresh();
         marksOut = rowMarks;
+    end
+
+    function noteOut = getNote()
+        % (the last switch note, for tests: deleted once it has closed)
+        noteOut = lastNote;
+    end
+
+    function marksOut = getActionMarks()
+        refresh();
+        marksOut = actionMarks;
+    end
+
+    function marksOut = getGateMarks()
+        refresh();
+        marksOut = gateMarks;
     end
 
     function files = changedFiles()
@@ -532,15 +756,15 @@ end
             case 1
                 pickVehicle();
             case 2
-                openChild('faces', 'Turn Faces Outward', @() fcn_CarMesh3D_fixFaceDirections(workFolder, FlagVisible=options.FlagVisible));
+                openChild('faces', 'Turn Faces Outward', @() fcn_CarMesh3D_fixFaceDirections(workFolder, Caller='main', FlagVisible=options.FlagVisible));
             case 3
                 buildWork();
             case 4
-                openChild('painter', 'Name Each Lamp', @() fcn_CarMesh3D_paintLabels(workFolder, FlagVisible=options.FlagVisible));
+                openChild('painter', 'Name Each Lamp', @() fcn_CarMesh3D_paintLabels(workFolder, Caller='main', FlagVisible=options.FlagVisible));
             case 5
-                openChild('lampFunctions', 'Wire the Lamps', @() fcn_CarMesh3D_editLampFunctions(workFolder, FlagVisible=options.FlagVisible));
+                openChild('lampFunctions', 'Wire the Lamps', @() fcn_CarMesh3D_editLampFunctions(workFolder, Caller='main', FlagVisible=options.FlagVisible));
             case 6
-                openChild('review', 'V&V Review', @() fcn_CarMesh3D_reviewVehicle(workFolder, FlagVisible=options.FlagVisible));
+                openChild('review', 'V&V Review', @() fcn_CarMesh3D_reviewVehicle(workFolder, Caller='main', FlagVisible=options.FlagVisible));
             case 7
                 commitWork(true);
         end
@@ -550,73 +774,164 @@ end
     function checkGate(rowNumber)
         % A gate's question, asked in the V&V window (its answer is kept
         % with a fingerprint of what it rested on)
+        if rowNumber == 2
+            openChild('review', 'Check Face Directions', @() fcn_CarMesh3D_reviewVehicle(workFolder, ...
+                Assessments={@fcn_CarMesh3D_assess_faceDirections}, Caller='main', FlagVisible=options.FlagVisible));
+            refresh();
+            return;
+        end
         if rowNumber ~= 1
             return;
         end
         openChild('review', 'Validate Import', @() fcn_CarMesh3D_reviewVehicle(workFolder, ...
-            Assessments={@fcn_CarMesh3D_assess_lampsAndGlass}, FlagVisible=options.FlagVisible));
+            Assessments={@fcn_CarMesh3D_assess_lampsAndGlass}, Caller='main', FlagVisible=options.FlagVisible));
         refresh();
     end
 
     function fixGate(rowNumber)
+        if rowNumber == 2
+            openStep(2);
+            return;
+        end
         if rowNumber ~= 1
             return;
         end
-        openChild('painter', 'Mark Lamps and Glass', @() fcn_CarMesh3D_paintLabels(workFolder, FlagVisible=options.FlagVisible));
+        openChild('painter', 'Mark Lamps and Glass', @() fcn_CarMesh3D_paintLabels(workFolder, Caller='main', FlagVisible=options.FlagVisible));
         refresh();
     end
 
-    function pickVehicle()
+    function pickVehicle(selected)
         % The browser picks; this window then opens that vehicle (the
-        % trunk opens, never the browser)
+        % trunk opens, never the browser). Each step is written to a small
+        % log in the temp folder (T104: the switch failed for Sean and not
+        % in any scripted run)
+        pickLog('start: this window %s; current folder %s', vehicleID, pwd);
         if ~closeEditors(true, true)
+            pickLog('stopped: an editor stayed open');
             return;
         end
         % (the browser lands on this window's vehicle; T99, Sean 19:31)
-        selected = fcn_CarMesh3D_browseLibrary(Preview=vehicleID, DefaultVehicle=vehicleID, ...
-            FlagWait=options.FlagVisible, FlagVisible=options.FlagVisible);
+        if nargin < 1
+            % (a browser closed while it was still being built is a cancel,
+            % not an error: T101, Sean 23:22)
+            try
+                selected = fcn_CarMesh3D_browseLibrary(Preview=vehicleID, DefaultVehicle=vehicleID, Caller='main', ...
+                    FlagWait=options.FlagVisible, FlagVisible=options.FlagVisible);
+            catch browseError
+                pickLog('the browser stopped: %s', browseError.message);
+                if ~isvalid(figureHandle)
+                    return;
+                end
+                if contains(browseError.message, 'deleted')
+                    setHint('Select Vehicle was closed before it finished opening: this window keeps its vehicle.');
+                else
+                    setHint(sprintf('<font color="#b00000">Select Vehicle could not open: %s</font>', browseError.message));
+                end
+                return;
+            end
+        end   % (else: a test's pick, as the browser would return it)
+        pickLog('the browser returned: %s', strjoin(cellstr(string(selected)), ', '));
         if isempty(selected)
+            setHint('No vehicle chosen: this window keeps its vehicle.');
             return;
         end
         newID = char(string(selected(1)));
-        if isfolder(newID)
+        % (a fresh demo copy is a full path; a vehicle ID never holds a
+        % folder separator. The check was isfolder(newID) alone, which is
+        % also true when the Command Window's current folder holds a
+        % folder of that ID, such as a body-style folder of vehicles: the
+        % likely cause of T100 and T103, "keeps the Honda Fit")
+        if contains(newID, filesep) && isfolder(newID)
             % (nothing ticked: the browser returns a fresh demo copy of
             % its default vehicle; the main window keeps its vehicle)
+            pickLog('no vehicle chosen (a demo copy came back)');
+            setHint('No vehicle chosen: this window keeps its vehicle.');
             return;
         end
         if strcmp(newID, vehicleID)
+            % (the same vehicle: said, never silent; Sean 08:52)
+            setHint(sprintf('Kept %s.', vehicleFiles.Name));
+            lastNote = fcn_INTERNAL_switchNote(sprintf('Keeping the %s', vehicleFiles.Name), ...
+                'The same vehicle: its working copy stays as it is.', options.FlagVisible);
             return;
         end
+        whatHappened = '';
+        fprintf(1, 'CarMesh3D main window: the browser returned %s (this window: %s).\n', newID, vehicleID);   % (said in the Command Window too: T100)
         if ~isempty(changedFiles()) && options.FlagVisible
+            % (this window brought to the front first: its question must be
+            % seen, not left behind another window; T100, Sean 14:48: the
+            % vehicle seemed not to change)
+            figure(figureHandle);
             choice = uiconfirm(figureHandle, sprintf('%s has changes not committed. What should happen to them?', vehicleFiles.Name), ...
                 'Changing vehicle', 'Options', {'Commit', 'Discard', 'Keep for later', 'Cancel'}, 'DefaultOption', 3, 'CancelOption', 4);
             switch choice
                 case 'Cancel'
+                    setHint(sprintf('Cancelled: this window keeps the %s.', vehicleFiles.Name));
                     return;
                 case 'Commit'
                     if ~commitWork(false)
                         return;
                     end
+                    whatHappened = sprintf('Your changes to the %s were committed.', vehicleFiles.Name);
                 case 'Discard'
                     discardWork(false);
+                    whatHappened = sprintf('Your changes to the %s were discarded.', vehicleFiles.Name);
+                otherwise
+                    whatHappened = sprintf('Your changes to the %s were kept for later.', vehicleFiles.Name);
             end
         end
+        pickLog('closing this window, then opening %s', newID);
+        % (the new vehicle's window takes this one's place and size, full
+        % screen too; T104, Sean 22:14: it came back smaller, elsewhere)
+        keptPosition = figureHandle.Position;
+        keptState = figureHandle.WindowState;
         closeWindow();
-        fcn_CarMesh3D_main(newID, WorkingRoot=workingRoot, FlagVisible=options.FlagVisible);
+        try
+            [~, newWindow] = fcn_CarMesh3D_main(newID, WorkingRoot=workingRoot, FlagVisible=options.FlagVisible, SwitchNote=whatHappened);
+            fcn_INTERNAL_takePlace(newWindow.Figure, keptPosition, keptState);
+            pickLog('opened %s', newID);
+        catch openError
+            pickLog('FAILED to open %s: %s', newID, getReport(openError, 'extended', 'hyperlinks', 'off'));
+            rethrow(openError);
+        end
+    end
+
+    function pickLog(formatText, varargin)
+        % (one line per step of a vehicle change, in the temp folder)
+        try
+            logID = fopen(fullfile(tempdir, 'CarMesh3D_pickVehicleLog.txt'), 'a');
+            fprintf(logID, '%s  %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')), sprintf(formatText, varargin{:}));
+            fclose(logID);
+        catch
+        end
     end
 
     function openViewer(which)
+        % (one of each viewer but Labels: a second Orientation, Detail
+        % levels, Outline or Dimensions shows nothing new, so the open one
+        % comes to the front instead; T108, Sean 23:58)
+        if ~strcmp(which, 'Labels')
+            dropClosed();
+            openOne = children(strcmp({children.Kind}, 'viewer') & strcmp({children.Name}, which));
+            if ~isempty(openOne)
+                if options.FlagVisible
+                    figure(openOne(1).Figure);
+                end
+                setHint(sprintf('%s is already open: brought to the front.', which));
+                return;
+            end
+        end
         switch which
             case 'Labels'
-                opener = @() fcn_CarMesh3D_viewLabels(workFiles.MeshFile, Outline=workFiles.OutlineFile, FlagVisible=options.FlagVisible);
+                opener = @() fcn_CarMesh3D_viewLabels(workFiles.MeshFile, Outline=workFiles.OutlineFile, Caller='main', FlagVisible=options.FlagVisible);
             case 'Dimensions'
-                opener = @() fcn_CarMesh3D_viewDimensions(workFolder, FlagVisible=options.FlagVisible);
+                opener = @() fcn_CarMesh3D_viewDimensions(workFolder, Caller='main', FlagVisible=options.FlagVisible);
             case 'Orientation'
-                opener = @() fcn_CarMesh3D_viewOrientation(workFolder, FlagVisible=options.FlagVisible);
+                opener = @() fcn_CarMesh3D_viewOrientation(workFolder, Caller='main', FlagVisible=options.FlagVisible);
             case 'Detail levels'
-                opener = @() fcn_CarMesh3D_viewDetailLevels(workFolder, FlagVisible=options.FlagVisible);
+                opener = @() fcn_CarMesh3D_viewDetailLevels(workFolder, Caller='main', FlagVisible=options.FlagVisible);
             case 'Outline'
-                opener = @() fcn_CarMesh3D_viewOutline(workFolder, FlagVisible=options.FlagVisible);
+                opener = @() fcn_CarMesh3D_viewOutline(workFolder, Caller='main', FlagVisible=options.FlagVisible);
             otherwise
                 return;
         end
@@ -644,16 +959,235 @@ end
             return;
         end
         newFigures = setdiff(findall(groot, 'Type', 'figure'), figuresBefore);
-        newFigures = newFigures(isvalid(newFigures) & ~strcmp(get(newFigures, 'Tag'), 'loadingWindow'));
+        newFigures = newFigures(isvalid(newFigures) & ~strcmp(get(newFigures, 'Tag'), 'carMesh3DLoading'));
         for ith_figure = 1:numel(newFigures)
             children(end+1) = struct('Kind', kind, 'Name', name, 'Figure', newFigures(ith_figure)); %#ok<AGROW>
+            % (when it closes, this window says what happened: T101, Sean
+            % 13:13, "without clarity on whether the validation step worked")
+            try
+                addlistener(newFigures(ith_figure), 'ObjectBeingDestroyed', @(~,~) onChildClosed(kind, name));
+            catch
+            end
             placeChild(newFigures(ith_figure), kind, name);
             fcn_INTERNAL_retitle(newFigures(ith_figure), name);
+            linkTurning(newFigures(ith_figure), name);
         end
         setHint(sprintf('%s opened on the working copy.', name));
     end
 
+    %% Turning together (plan step 2): the 3D windows opened from here
+    % turn together. Each keeps its own zoom and what it looks at; only the
+    % side it is seen from (the view direction and which way is up) is
+    % shared. Each window has a button on its rail to turn on its own, and
+    % back. Done here, in the trunk: the windows know nothing of each other
+    % (how_we_work, "GUIs form a tree")
+    function linkTurning(childFigure, name)
+        if ~any(strcmp(name, linkableNames))
+            return;
+        end
+        hooks = childFigure.UserData;
+        if ~isstruct(hooks) || ~isfield(hooks, 'Axes') || isempty(hooks.Axes) || ~isvalid(hooks.Axes)
+            return;
+        end
+        axesHandle = hooks.Axes;
+        entry = struct('Figure', childFigure, 'Axes', axesHandle, 'Linked', true, 'Button', []);
+        addButton = getappdata(childFigure, 'CarMesh3D_shellAddButton');
+        if isa(addButton, 'function_handle')
+            entry.Button = addButton('Turn with the others', char(10231), @() toggleLink(childFigure), 'bottom', 'Turns with the other windows (click: turn on its own)');
+            entry.Button.Tag = 'linkTurning';
+        end
+        % (it starts from the side the others are seen from)
+        others = linkEntries(arrayfun(@(one) isvalid(one.Axes) && one.Linked, linkEntries));
+        linkEntries(end+1) = entry;
+        if ~isempty(others)
+            followCamera(others(end).Axes);
+        end
+        for propertyName = {'CameraPosition', 'CameraUpVector', 'View'}
+            addlistener(axesHandle, propertyName{1}, 'PostSet', @(~,~) followCamera(axesHandle));
+        end
+    end
+
+    function toggleLink(childFigure)
+        match = find(arrayfun(@(one) isequal(one.Figure, childFigure), linkEntries), 1);
+        if isempty(match)
+            return;
+        end
+        linkEntries(match).Linked = ~linkEntries(match).Linked;
+        button = linkEntries(match).Button;
+        if ~isempty(button) && isvalid(button)
+            if linkEntries(match).Linked
+                set(button, 'Text', char(10231), 'Tooltip', 'Turns with the other windows (click: turn on its own)');
+            else
+                set(button, 'Text', char(8800), 'Tooltip', 'Turns on its own (click: turn with the other windows)');
+            end
+        end
+        if linkEntries(match).Linked
+            others = linkEntries(arrayfun(@(one) isvalid(one.Axes) && one.Linked && ~isequal(one.Figure, childFigure), linkEntries));
+            if ~isempty(others)
+                followCamera(others(end).Axes);   % (back in step with the others)
+            end
+        end
+    end
+
+    function followCamera(sourceAxes)
+        % (the other linked windows seen from the same side as this one)
+        if flagLinkBusy || isempty(linkEntries)
+            return;
+        end
+        linkEntries = linkEntries(arrayfun(@(one) isvalid(one.Axes), linkEntries));
+        source = find(arrayfun(@(one) isequal(one.Axes, sourceAxes), linkEntries), 1);
+        if isempty(source) || ~linkEntries(source).Linked
+            return;
+        end
+        flagLinkBusy = true;
+        busyCleanup = onCleanup(@() setLinkBusy(false));
+        direction = sourceAxes.CameraPosition - sourceAxes.CameraTarget;
+        direction = direction/max(norm(direction), eps);
+        upVector = sourceAxes.CameraUpVector;
+        for ith_entry = 1:numel(linkEntries)
+            if ith_entry == source || ~linkEntries(ith_entry).Linked
+                continue;
+            end
+            other = linkEntries(ith_entry).Axes;
+            try
+                distance = norm(other.CameraPosition - other.CameraTarget);
+                set(other, 'CameraPosition', other.CameraTarget + direction*distance, 'CameraUpVector', upVector);
+            catch
+            end
+        end
+        clear busyCleanup
+    end
+
+    function setLinkBusy(flagValue)
+        flagLinkBusy = flagValue;
+    end
+
+    function entriesOut = getLinks()
+        linkEntries = linkEntries(arrayfun(@(one) isvalid(one.Axes), linkEntries));
+        entriesOut = linkEntries;
+    end
+
+    function checked = checkTwo()
+        % The second gate's automatic check, worked out again only when a
+        % file it rests on changed (about 12 s on a vehicle): with a
+        % progress box in this window meanwhile (T103, Sean 21:06: "Save
+        % and return" was very sluggish, with nothing shown)
+        stampOf = @(file) fcn_INTERNAL_time(file);
+        key = [stampOf(workFiles.MeshFile), stampOf(fullfile(workFolder, sprintf('faceFlips_%s.mat', vehicleID))), ...
+            stampOf(fullfile(workFolder, 'cache', 'stage1_mesh.mat'))];
+        if isequaln(key, checkTwoKey) && ~isempty(checkTwoResult)
+            checked = checkTwoResult;
+            return;
+        end
+        progress = [];
+        if options.FlagVisible && isvalid(figureHandle)
+            figure(figureHandle);
+            progress = uiprogressdlg(figureHandle, 'Title', 'Do all faces point out?', 'Indeterminate', 'on', ...
+                'Message', 'Checking which way every face points (about 10 to 15 seconds)...');
+        end
+        progressCleanup = onCleanup(@() fcn_INTERNAL_closeProgress(progress));
+        checked = fcn_CarMesh3D_assess_faceDirections(workFolder, Mode='check');
+        checkTwoKey = key;
+        checkTwoResult = checked;
+        clear progressCleanup
+    end
+
+    function setClosingChildren(flagValue)
+        flagClosingChildren = flagValue;
+    end
+
+    function onChildClosed(kind, name)
+        % A window opened from here has closed: the marks again, and for a
+        % gate's check, what its answer did (not while this window is
+        % closing its children itself: it refreshes once they are closed).
+        % On screen this runs a moment later, once the child is gone, not
+        % inside its closing (T100, Sean 22:22: after Yes the main window
+        % disappeared; the update, up to 15 s for the faces check, ran
+        % while the check's window was still being deleted)
+        if isempty(figureHandle) || ~isvalid(figureHandle) || flagClosingChildren
+            return;
+        end
+        if options.FlagVisible
+            laterTimer = timer('StartDelay', 0.1, 'ExecutionMode', 'singleShot', ...
+                'TimerFcn', @(~,~) afterChildClosed(kind, name), 'StopFcn', @(source,~) delete(source));
+            start(laterTimer);
+        else
+            afterChildClosed(kind, name);
+        end
+    end
+
+    function afterChildClosed(kind, name)
+        if isempty(figureHandle) || ~isvalid(figureHandle)
+            return;
+        end
+        % (this window back in front first, whatever happens next: T103,
+        % the answer queue was in the way; T100, the window was lost)
+        if options.FlagVisible
+            try
+                figure(figureHandle);
+            catch
+            end
+        end
+        try
+            refresh();
+            if strcmp(kind, 'review') && strcmp(name, 'Check Face Directions')
+                switch gateMarks{2}
+                    case 'done'
+                        setHint('<b>Face directions: answered Yes.</b> The check passed: "Build the mesh" is open.');
+                    case 'failed'
+                        setHint('<b>Face directions: answered No.</b> Turn faces outward again, Save, then check again.');
+                    otherwise
+                        setHint('<b>Face directions closed without an answer:</b> the check is still to do.');
+                end
+            end
+            if strcmp(kind, 'review') && strcmp(name, 'Validate Import')
+                switch gateMarks{1}
+                    case 'done'
+                        setHint('<b>Validate Import: answered Yes.</b> The check passed: "Turn faces outward" is open.');
+                    case 'failed'
+                        setHint('<b>Validate Import: answered No.</b> Mark lamps and glass, then check again.');
+                        % (what to do after a No, said plainly; T100, Sean 14:48)
+                        if options.FlagVisible
+                            uiconfirm(figureHandle, ['You answered No: this mesh is missing labels the next steps need ' ...
+                                '(the ones marked * in the check), or has parts labeled wrongly. A download like this may not ' ...
+                                'work until it is fixed. A tool is provided for this: the button "Mark lamps and glass", where you label the mesh by hand. Then check again; or choose a different vehicle.'], ...
+                                'Lamps and glass: No', 'Options', {'Mark lamps and glass', 'Choose a different vehicle', 'Not now'}, ...
+                                'DefaultOption', 1, 'CancelOption', 3, 'Icon', 'warning', 'CloseFcn', @(~, event) onNoChoice(event.SelectedOption));
+                        end
+                    otherwise
+                        setHint('<b>Validate Import closed without an answer:</b> the check is still to do.');
+                end
+            end
+        catch updateError
+            % (never silent: in the window and in the log)
+            mainLog('after %s closed: %s', name, getReport(updateError, 'extended', 'hyperlinks', 'off'));
+            setHint(sprintf('<font color="#b00000">Updating after %s closed failed: %s (details in CarMesh3D_mainLog.txt in the temp folder)</font>', name, updateError.message));
+        end
+    end
+
+    function mainLog(formatText, varargin)
+        % (one line per event worth keeping, in the temp folder)
+        try
+            logID = fopen(fullfile(tempdir, 'CarMesh3D_mainLog.txt'), 'a');
+            fprintf(logID, '%s  %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')), sprintf(formatText, varargin{:}));
+            fclose(logID);
+        catch
+        end
+    end
+
+    function onNoChoice(choice)
+        % (the way on after a No at the first gate)
+        switch char(choice)
+            case 'Mark lamps and glass'
+                fixGate(1);
+            case 'Choose a different vehicle'
+                pickVehicle();
+        end
+    end
+
     function flagClosed = closeEditors(flagEditors, flagReview)
+        flagClosingChildren = true;
+        closingCleanup = onCleanup(@() setClosingChildren(false)); %#ok<NASGU>
         % Closes the open editors and/or V&V through their own close (each
         % asks about unsaved changes); false if one was kept open
         dropClosed();
@@ -687,31 +1221,76 @@ end
     %% Build, Commit, Discard
     function flagBuilt = buildWork()
         % Runs the vehicle's script in the working copy (it builds in
-        % place: Q111)
+        % place: Q111). On Windows the script runs in a second MATLAB with
+        % no window, so this one stays free: a progress box in this window
+        % shows the step (read from the build's log as it is written), a
+        % bar, the time so far, and a button that stops the build (T110,
+        % Sean 2026-11-30 08:23: "the first priority (by far) is to build
+        % a wait bar so user can know if they can take a break"). The
+        % viewers reopen and the checks run once the build is done, in
+        % this MATLAB as usual.
         flagBuilt = false;
         if ~closeEditors(true, true)
             return;
         end
-        building = fcn_CarMesh3D_loadingWindow('Building the working copy (a minute or two)', Vehicle=vehicleID, FlagVisible=options.FlagVisible);
-        buildCleanup = onCleanup(@() building.Close()); %#ok<NASGU>
+        buildStart = tic;
+        mainLog('build %s: started', vehicleID);
         logFile = fullfile(workFolder, 'buildLog.txt');
-        try
-            assignin('base', 'zzCarMesh3DMainScript', workFiles.ScriptFile);
-            visibleBefore = get(groot, 'DefaultFigureVisible');
-            set(groot, 'DefaultFigureVisible', 'off');
-            restoreVisible = onCleanup(@() set(groot, 'DefaultFigureVisible', visibleBefore)); %#ok<NASGU>
-            output = evalin('base', 'evalc(''run(zzCarMesh3DMainScript)'')');
-            evalin('base', 'clear zzCarMesh3DMainScript');
-            fcn_INTERNAL_writeText(logFile, output);
-            flagBuilt = true;
-            setHint(sprintf('Built in the working copy. The log: %s', logFile));
-        catch buildError
-            fcn_INTERNAL_writeText(logFile, getReport(buildError, 'extended', 'hyperlinks', 'off'));
-            setHint(sprintf('<font color="#b00000">The build failed: %s (log: %s)</font>', buildError.message, logFile));
+        if ispc
+            [flagBuilt, failText, flagStopped] = fcn_INTERNAL_runBuild(figureHandle, functionsFolder, workFiles.ScriptFile, ...
+                logFile, options.FlagVisible);
+        else
+            [flagBuilt, failText] = fcn_INTERNAL_runBuildHere(figureHandle, workFolder, workFiles.ScriptFile, ...
+                logFile, functionsFolder, vehicleID, options.FlagVisible);
+            flagStopped = false;
         end
-        building.Close();
+        scriptSeconds = toc(buildStart);
+        mainLog('build %s: script done in %.0f s (%s)', vehicleID, scriptSeconds, fcn_INTERNAL_buildWord(flagBuilt, flagStopped));
+        if flagBuilt
+            setHint(sprintf('Built in the working copy in %s. The log: %s', fcn_INTERNAL_minutes(scriptSeconds), logFile));
+            try
+                setpref('CarMesh3D', 'MainLastBuildSeconds', scriptSeconds);
+            catch
+            end
+        elseif flagStopped
+            setHint(sprintf(['<font color="#b00000">The build was stopped after %s. The working copy may be ' ...
+                'part built: press Build the mesh again.</font>'], fcn_INTERNAL_minutes(scriptSeconds)));
+        else
+            setHint(sprintf('<font color="#b00000">The build failed: %s (log: %s)</font>', failText, logFile));
+        end
         workFiles = fcn_CarMesh3D_findVehicleFiles(workFolder, FigNum=-1);
+        if flagBuilt
+            reopenViewers();   % (the viewers show the new build: plan step 2)
+            mainLog('build %s: viewers reopened at %.0f s', vehicleID, toc(buildStart));
+        end
         refresh();
+        mainLog('build %s: checks done at %.0f s', vehicleID, toc(buildStart));
+    end
+
+    function reopenViewers()
+        % The open viewers closed and opened again on the new build, each
+        % in its place and size
+        dropClosed();
+        openNow = children(strcmp({children.Kind}, 'viewer'));
+        if isempty(openNow)
+            return;
+        end
+        names = {openNow.Name};
+        places = arrayfun(@(child) child.Figure.Position, openNow, 'UniformOutput', false);
+        closeViewers();
+        for ith_viewer = 1:numel(names)
+            countBefore = numel(children);
+            openViewerAgain(names{ith_viewer});
+            if numel(children) > countBefore && isvalid(children(end).Figure)
+                children(end).Figure.Position = places{ith_viewer};
+            end
+        end
+        setHint(sprintf('Built; %d viewer(s) opened again on the new build.', numel(names)));
+    end
+
+    function openViewerAgain(name)
+        % (a viewer by its window name; a second Labels is "Labels" too)
+        openViewer(regexprep(char(name), ' #\d+$', ''));
     end
 
     function flagDone = commitWork(flagAsk)
@@ -791,6 +1370,8 @@ end
     end
 
     function closeViewers()
+        flagClosingChildren = true;
+        closingCleanup = onCleanup(@() setClosingChildren(false)); %#ok<NASGU>
         dropClosed();
         for ith_child = numel(children):-1:1
             if strcmp(children(ith_child).Kind, 'viewer')
@@ -900,7 +1481,9 @@ end
             end
         end
         if ~isempty(viewerNames)
-            figure(figureHandle);
+            if options.FlagVisible   % (figure() would show a hidden window: the 08:21 leak)
+                figure(figureHandle);
+            end
             setHint(sprintf('The layout from last time: %d viewer(s) reopened on this vehicle.', numel(viewerNames)));
         end
     end
@@ -945,8 +1528,36 @@ end
         end
     end
 
-    function setMenuWidth(width)
-        bodyGrid.ColumnWidth{1} = width;
+    function setLayoutChoice(value)
+        if options.FlagVisible   % (tests never change a shared preference)
+            try
+                setpref('CarMesh3D', 'MainWindowLayout', char(value));
+            catch
+            end
+        end
+    end
+
+    function arrangeWindows(layoutName)
+        % The main window and the windows it opened, moved into an
+        % arrangement (Sean 08:09: "Arrange windows")
+        dropClosed();
+        entries = [struct('Kind', 'main', 'Name', 'Main', 'Figure', figureHandle), children];
+        positions = fcn_INTERNAL_arrange(char(layoutName), {entries.Kind}, get(groot, 'MonitorPositions'));
+        for ith_entry = 1:numel(entries)
+            if isvalid(entries(ith_entry).Figure)
+                % (the outer size, title bar and frame included: the inner
+                % size left the title bars overlapping; T101, Sean 23:21)
+                entries(ith_entry).Figure.OuterPosition = positions(ith_entry,:);
+            end
+        end
+        % (every window brought to the front, the main window last: one
+        % was left behind other programs; T108, Sean 23:58)
+        for ith_entry = numel(entries):-1:1
+            if isvalid(entries(ith_entry).Figure) && options.FlagVisible
+                figure(entries(ith_entry).Figure);
+            end
+        end
+        setHint(sprintf('Arranged %d window(s): %s.', numel(entries), char(layoutName)));
     end
 
     function setStartWith(value)
@@ -1118,7 +1729,7 @@ function gateOne = fcn_INTERNAL_gateOne(workFolder, workFiles, flagMesh)
 % (Mode='check') and the fingerprint the person's answer must match; the
 % answer is read from the vehicle's review file. It passes when both say
 % yes.
-gateOne = struct('Auto', false, 'Human', '', 'Mark', 'notDone', 'Text', '');
+gateOne = struct('Auto', false, 'Human', '', 'Mark', 'notDone', 'Text', '', 'Who', '');
 if ~flagMesh
     gateOne.Mark = 'cannotStart';
     gateOne.Text = 'No mesh yet.';
@@ -1138,6 +1749,7 @@ try
             if strcmp(char(saved.vvAnswers.Fingerprint(row)), checked.Fingerprint)
                 gateOne.Human = char(saved.vvAnswers.Answer(row));
                 human = sprintf('you answered %s', gateOne.Human);
+                gateOne.Who = fcn_INTERNAL_answeredBy(saved.vvAnswers, row);
             else
                 gateOne.Human = 'stale';
                 human = 'your answer is out of date: the labels changed since (Check again)';
@@ -1147,10 +1759,16 @@ try
 catch checkError
     autoText = sprintf('the check could not run: %s', checkError.message);
 end
+% (what the check found, then the person's answer: idea 8 of 2026-11-28
+% 09:41, Sean 09:44)
 autoWords = fcn_INTERNAL_pick(gateOne.Auto, 'Automatic check passed', 'Automatic check <font color="#b00000">not passed</font>');
-gateOne.Text = sprintf('%s; %s.', autoWords, human);
-if ~gateOne.Auto && ~isempty(autoText)
-    gateOne.Text = sprintf('%s (%s)', gateOne.Text, autoText);
+if isempty(autoText)
+    gateOne.Text = sprintf('%s; %s.', autoWords, human);
+else
+    gateOne.Text = sprintf('%s; %s.', autoText, human);
+    if ~gateOne.Auto
+        gateOne.Text = sprintf('%s: %s', autoWords, gateOne.Text);
+    end
 end
 if gateOne.Auto && strcmp(gateOne.Human, 'Yes')
     gateOne.Mark = 'done';
@@ -1161,15 +1779,39 @@ elseif strcmp(gateOne.Human, 'stale')
 end
 end % Ends fcn_INTERNAL_gateOne
 
+%% fcn_INTERNAL_answeredBy
+function whoText = fcn_INTERNAL_answeredBy(answers, row)
+% ' by SBB on 2026-11-28 09:12', from the review record's columns, if kept
+whoText = '';
+try
+    names = answers.Properties.VariableNames;
+    whoColumn = names(ismember(names, {'Reviewer', 'Initials', 'Who'}));
+    whenColumn = names(ismember(names, {'AnsweredOn', 'Time', 'When', 'Date'}));
+    if ~isempty(whoColumn)
+        whoText = sprintf(' by %s', char(string(answers.(whoColumn{1})(row))));
+    end
+    if ~isempty(whenColumn)
+        whoText = sprintf('%s on %s', whoText, char(string(answers.(whenColumn{1})(row))));
+    end
+catch
+end
+end % Ends fcn_INTERNAL_answeredBy
+
 %% fcn_INTERNAL_retitle
 function fcn_INTERNAL_retitle(childFigure, name)
 % A window opened for a row is titled by the row (the painter is "Mark
 % Lamps and Glass" or "Name Each Lamp"; the V&V window "Validate Import")
 try
-    childFigure.Name = name;
-    titleLabel = findall(childFigure, 'Tag', 'titleBarTitle');
-    if ~isempty(titleLabel)
-        titleLabel(1).Text = name;
+    if isappdata(childFigure, 'CarMesh3D_shellSetTitle')
+        % (a window in the shared frame: its title, keeping "— vehicle")
+        setTitle = getappdata(childFigure, 'CarMesh3D_shellSetTitle');
+        setTitle(name);
+    else
+        childFigure.Name = name;
+        titleLabel = findall(childFigure, 'Tag', 'titleBarTitle');
+        if ~isempty(titleLabel)
+            titleLabel(1).Text = name;
+        end
     end
 catch
 end
@@ -1351,8 +1993,19 @@ function position = fcn_INTERNAL_fromFraction(fraction, screen)
 % A remembered place back in pixels on this screen, kept on the screen
 position = [screen(1) + fraction(1)*screen(3), screen(2) + fraction(2)*screen(4), fraction(3)*screen(3), fraction(4)*screen(4)];
 position(3:4) = max(position(3:4), [300 200]);
-position(1) = min(max(position(1), screen(1)), screen(1) + screen(3) - 100);
-position(2) = min(max(position(2), screen(2)), screen(2) + screen(4) - 100);
+% (a place on any of this computer's screens is kept as it is; only a
+% place on no screen is pulled onto the main one. The screen used for
+% the fractions is the first screen only, so a window on a second screen
+% was pulled back onto the first every time it reopened: T101, Sean
+% 23:21, "the menu drifts after reopening into the left screen")
+monitors = get(groot, 'MonitorPositions');
+center = position(1:2) + position(3:4)/2;
+onAScreen = any(center(1) >= monitors(:,1) & center(1) <= monitors(:,1) + monitors(:,3) - 1 & ...
+    center(2) >= monitors(:,2) & center(2) <= monitors(:,2) + monitors(:,4) - 1);
+if ~onAScreen
+    position(1) = min(max(position(1), screen(1)), screen(1) + screen(3) - 100);
+    position(2) = min(max(position(2), screen(2)), screen(2) + screen(4) - 100);
+end
 end % Ends fcn_INTERNAL_fromFraction
 
 %% fcn_INTERNAL_freeFigure
@@ -1391,7 +2044,7 @@ function textOut = fcn_INTERNAL_helpText()
 textOut = ['<b>The process</b><br>Work down the steps. Each has a mark:<br>' ...
     '&#10004; done &nbsp; &#9888; out of date (something before it changed) &nbsp; &#9675; not done &nbsp; ' ...
     '&#8856; cannot start yet (its tooltip says why)<br><br>' ...
-    '<b>Why this order</b> (agreed 2026-11-27): lamps and glass are painted first, because many downloads come ' ...
+    '<b>Why this order:</b> lamps and glass are painted first, because many downloads come ' ...
     'without them named, and the face directions use them (glass is seen through). The build then works out the ' ...
     'lamp covers and overlays from those. Then the full labels (which lamp is which), then which signals light ' ...
     'each lamp, then the review.<br><br>' ...
@@ -1401,3 +2054,485 @@ textOut = ['<b>The process</b><br>Work down the steps. Each has a mark:<br>' ...
     '<b>Windows</b><br>One editing window at a time (painter, face directions, lamp functions); opening one ' ...
     'closes the V&amp;V window. Viewers (Checks): any number.'];
 end % Ends fcn_INTERNAL_helpText
+
+%% fcn_INTERNAL_markStyle
+function [symbols, colors] = fcn_INTERNAL_markStyle()
+% The marks and their colours. Colour is kept for items of focus: a step
+% that needs doing again is deep gray, not orange (Q118, Sean 2026-11-28
+% 08:24)
+symbols = struct('done', {char(10004)}, 'outOfDate', {char(8635)}, 'notDone', {char(9675)}, ...
+    'cannotStart', {char(8856)}, 'failed', {char(10008)});
+colors = struct('done', [0.12 0.55 0.2], 'outOfDate', [0.25 0.25 0.25], 'notDone', [0.5 0.5 0.5], ...
+    'cannotStart', [0.7 0.7 0.7], 'failed', [0.75 0.1 0.1]);
+end % Ends fcn_INTERNAL_markStyle
+
+%% fcn_INTERNAL_layoutNames
+function names = fcn_INTERNAL_layoutNames()
+% The window arrangements (the mockup of 2026-11-27; Sean 2026-11-28
+% 08:09: every one offered, each user picks)
+names = {'Flow left to right', 'Steps across the top', 'Even grid', 'Focus on the editor', ...
+    'Work above, checks below', 'Cascade', 'Two screens', 'Side by side'};
+end % Ends fcn_INTERNAL_layoutNames
+
+%% fcn_INTERNAL_layoutChoice
+function choice = fcn_INTERNAL_layoutChoice(names, flagVisible)
+% The user's chosen arrangement (a preference on this computer; tests never
+% read one)
+choice = names{1};
+if ~flagVisible
+    return;
+end
+try
+    if ispref('CarMesh3D', 'MainWindowLayout')
+        saved = char(getpref('CarMesh3D', 'MainWindowLayout'));
+        if any(strcmp(saved, names))
+            choice = saved;
+        end
+    end
+catch
+end
+end % Ends fcn_INTERNAL_layoutChoice
+
+%% fcn_INTERNAL_arrange
+function positions = fcn_INTERNAL_arrange(layoutName, kinds, screens)
+% Where each window goes, [x y width height] per window, for an
+% arrangement. kinds: the windows' kinds, the main window first ('main',
+% then 'viewer', 'review', or an editor kind). screens: one row per screen
+% [x y width height] (get(groot, 'MonitorPositions')).
+screen = screens(1,:);
+% (no gap between windows: each window's frame on Windows has an
+% invisible border of about 7 pixels around its sides and bottom, part of
+% its outer size, so windows set edge to edge showed gaps; the places are
+% widened by it below. T108, Sean 2026-11-28 23:58)
+margin = 0;
+invisibleBorder = 7;
+top = 40;   % (room for the taskbar and window frames)
+area = [screen(1) + margin, screen(2) + top, screen(3) - 2*margin, screen(4) - top - margin];
+numWindows = numel(kinds);
+positions = zeros(numWindows, 4);
+cell2pos = @(column, row, numColumns, numRows, box) [box(1) + (column-1)*box(3)/numColumns, ...
+    box(2) + box(4) - row*box(4)/numRows, box(3)/numColumns - margin, box(4)/numRows - margin];
+others = 2:numWindows;
+flagEditor = ~strcmp(kinds, 'main') & ~strcmp(kinds, 'viewer');
+switch layoutName
+    case 'Flow left to right'
+        positions(1,:) = [area(1), area(2), 0.25*area(3) - margin, area(4)];
+        rest = [area(1) + 0.25*area(3), area(2), 0.75*area(3), area(4)];
+        positions = fcn_INTERNAL_tile(positions, others, rest, cell2pos, true);
+    case 'Steps across the top'
+        positions(1,:) = [area(1), area(2) + 0.7*area(4), area(3), 0.3*area(4) - margin];
+        rest = [area(1), area(2), area(3), 0.7*area(4)];
+        positions = fcn_INTERNAL_tile(positions, others, rest, cell2pos, true);
+    case 'Even grid'
+        positions = fcn_INTERNAL_tile(positions, 1:numWindows, area, cell2pos, false);
+    case 'Focus on the editor'
+        positions(1,:) = [area(1), area(2), 0.2*area(3) - margin, area(4)];
+        editorIndex = find(flagEditor, 1);
+        restIndex = setdiff(others, editorIndex);
+        if ~isempty(editorIndex)
+            positions(editorIndex,:) = [area(1) + 0.2*area(3), area(2), 0.6*area(3) - margin, area(4)];
+            rest = [area(1) + 0.8*area(3), area(2), 0.2*area(3), area(4)];
+        else
+            rest = [area(1) + 0.2*area(3), area(2), 0.8*area(3), area(4)];
+        end
+        for ith_window = 1:numel(restIndex)
+            positions(restIndex(ith_window),:) = cell2pos(1, ith_window, 1, numel(restIndex), rest);
+        end
+    case 'Work above, checks below'
+        upper = [1, find(flagEditor)];
+        lower = setdiff(1:numWindows, upper);
+        if isempty(lower)
+            positions = fcn_INTERNAL_tile(positions, upper, area, cell2pos, true);
+        else
+            positions = fcn_INTERNAL_tile(positions, upper, [area(1), area(2) + 0.5*area(4), area(3), 0.5*area(4)], cell2pos, true);
+            positions = fcn_INTERNAL_tile(positions, lower, [area(1), area(2), area(3), 0.5*area(4)], cell2pos, true);
+        end
+    case 'Cascade'
+        windowSize = [0.6*area(3), 0.7*area(4)];
+        for ith_window = 1:numWindows
+            step = 36*(ith_window - 1);
+            positions(ith_window,:) = [area(1) + step, area(2) + area(4) - windowSize(2) - step, windowSize];
+        end
+    case 'Two screens'
+        if size(screens, 1) < 2
+            positions = fcn_INTERNAL_arrange('Flow left to right', kinds, screens);
+            return;
+        end
+        first = [1, find(flagEditor)];
+        second = setdiff(1:numWindows, first);
+        positions = fcn_INTERNAL_tile(positions, first, area, cell2pos, true);
+        screenTwo = screens(2,:);
+        areaTwo = [screenTwo(1) + margin, screenTwo(2) + top, screenTwo(3) - 2*margin, screenTwo(4) - top - margin];
+        positions = fcn_INTERNAL_tile(positions, second, areaTwo, cell2pos, false);
+    otherwise   % 'Side by side': the main window and the newest other one
+        positions(1,:) = [area(1), area(2), 0.5*area(3) - margin, area(4)];
+        for ith_window = others
+            positions(ith_window,:) = [area(1) + 0.5*area(3), area(2), 0.5*area(3) - margin, area(4)];
+        end
+end
+positions = positions + [-invisibleBorder, -invisibleBorder, 2*invisibleBorder, invisibleBorder];
+positions = round(positions);
+end % Ends fcn_INTERNAL_arrange
+
+%% fcn_INTERNAL_tile
+function positions = fcn_INTERNAL_tile(positions, indices, box, cell2pos, flagColumns)
+% Windows tiled in a box: side by side in columns (flagColumns), or in an
+% even grid
+numTiles = numel(indices);
+if numTiles == 0
+    return;
+end
+if flagColumns
+    numColumns = numTiles;
+    numRows = 1;
+    if numTiles > 3
+        numColumns = ceil(numTiles/2);
+        numRows = 2;
+    end
+else
+    numColumns = ceil(sqrt(numTiles));
+    numRows = ceil(numTiles/numColumns);
+end
+for ith_tile = 1:numTiles
+    column = mod(ith_tile - 1, numColumns) + 1;
+    row = floor((ith_tile - 1)/numColumns) + 1;
+    positions(indices(ith_tile),:) = cell2pos(column, row, numColumns, numRows, box);
+end
+end % Ends fcn_INTERNAL_tile
+
+%% fcn_INTERNAL_switchNote
+function note = fcn_INTERNAL_switchNote(titleText, smallPrint, flagVisible)
+% A short note when the vehicle changes (Sean, 2026-11-28 09:05): large
+% text, small print under it; it closes itself after about 1.5 s, or at a
+% click or a key. Never waits for an answer.
+screen = get(groot, 'ScreenSize');
+width = 460;
+height = 120;
+note = uifigure('Name', 'CarMesh3D', 'Tag', 'mainSwitchNote', 'Resize', 'off', 'Color', [1 1 1], ...
+    'Position', [screen(1) + (screen(3) - width)/2, screen(2) + (screen(4) - height)/2, width, height], ...
+    'Visible', matlab.lang.OnOffSwitchState(logical(flagVisible)));
+grid = uigridlayout(note, [2 1], 'RowHeight', {44, '1x'}, 'Padding', [18 14 18 12], 'BackgroundColor', [1 1 1]);
+uilabel(grid, 'Text', titleText, 'FontSize', 18, 'FontWeight', 'bold', 'Tag', 'mainSwitchTitle');
+uilabel(grid, 'Text', smallPrint, 'FontSize', 11, 'FontColor', [0.4 0.4 0.4], 'WordWrap', 'on', ...
+    'VerticalAlignment', 'top', 'Tag', 'mainSwitchSmall');
+closeNote = @(~,~) delete(note);
+set(note, 'WindowButtonDownFcn', closeNote, 'WindowKeyPressFcn', closeNote);
+noteTimer = timer('StartDelay', 1.5, 'TimerFcn', @(source,~) fcn_INTERNAL_endNote(source, note));
+start(noteTimer);
+end % Ends fcn_INTERNAL_switchNote
+
+%% fcn_INTERNAL_endNote
+function fcn_INTERNAL_endNote(noteTimer, note)
+try
+    if isvalid(note)
+        delete(note);
+    end
+catch
+end
+try
+    stop(noteTimer);
+    delete(noteTimer);
+catch
+end
+end % Ends fcn_INTERNAL_endNote
+
+%% fcn_INTERNAL_quietFolder
+function quietFolder = fcn_INTERNAL_quietFolder(functionsFolder)
+% The folder holding the quiet stand-in for figure (Utilities\quietFigures
+% in the repo; beside this file in a development copy)
+quietFolder = '';
+candidates = {fullfile(fileparts(functionsFolder), 'Utilities', 'quietFigures'), fullfile(functionsFolder, 'quietFigures')};
+for ith_candidate = 1:numel(candidates)
+    if isfile(fullfile(candidates{ith_candidate}, 'figure.m'))
+        quietFolder = candidates{ith_candidate};
+        return;
+    end
+end
+end % Ends fcn_INTERNAL_quietFolder
+
+%% fcn_INTERNAL_endQuiet
+function fcn_INTERNAL_endQuiet(quietFolder, figuresBefore, visibleBefore)
+% The stand-in off the path again; new windows shown again; the build's
+% windows deleted
+if nargin > 2 && ~isempty(visibleBefore)
+    set(groot, 'DefaultFigureVisible', visibleBefore);
+end
+if ~isempty(quietFolder)
+    try
+        rmpath(quietFolder);
+    catch
+    end
+end
+try
+    newFigures = setdiff(findall(groot, 'Type', 'figure'), figuresBefore);
+    newFigures = newFigures(isvalid(newFigures) & ~strcmp(get(newFigures, 'Tag'), 'carMesh3DLoading'));
+    delete(newFigures);
+catch
+end
+end % Ends fcn_INTERNAL_endQuiet
+
+%% fcn_INTERNAL_buildWord
+function text = fcn_INTERNAL_buildWord(flagBuilt, flagStopped)
+if flagBuilt
+    text = 'built';
+elseif flagStopped
+    text = 'stopped';
+else
+    text = 'failed';
+end
+end % Ends fcn_INTERNAL_buildWord
+
+%% fcn_INTERNAL_runBuild
+function [flagBuilt, failText, flagStopped] = fcn_INTERNAL_runBuild(figureHandle, functionsFolder, scriptFile, logFile, flagVisible)
+% The vehicle's script run in a second MATLAB with no window (Windows),
+% this MATLAB's path given to it, and its plot windows never shown (hidden
+% by default, and the quiet stand-in for figure first on its path; not
+% -noFigureWindows, under which the build's label picture cannot be made).
+% The second MATLAB has no window of its own (CreateNoWindow). Meanwhile a progress box in the main window: the step
+% from the build's log, a bar against the last build's time, the time so
+% far, and "Stop the build" (T110, Sean 2026-11-30 08:23). The log is
+% copied to the working copy's buildLog.txt at the end.
+flagBuilt = false;
+flagStopped = false;
+failText = '';
+runFolder = tempname;
+mkdir(runFolder);
+runCleanup = onCleanup(@() fcn_INTERNAL_removeRunFolder(runFolder));
+savedPath = path;
+pathFile = fullfile(runFolder, 'buildPath.mat');
+save(pathFile, 'savedPath');
+runLog = fullfile(runFolder, 'buildLog.txt');
+quote = @(text) strrep(char(text), '''', '''''');
+quietFolder = fcn_INTERNAL_quietFolder(functionsFolder);
+runnerText = sprintf(['load(''%s'', ''savedPath'');\npath(savedPath);\n' ...
+    'set(groot, ''DefaultFigureVisible'', ''off'');\n' ...
+    'if ~isempty(''%s''), warning(''off'', ''MATLAB:dispatcher:nameConflict''); addpath(''%s'', ''-begin''); end\n' ...
+    'run(''%s'');\n'], ...
+    quote(pathFile), quote(quietFolder), quote(quietFolder), quote(scriptFile));
+fcn_INTERNAL_writeText(fullfile(runFolder, 'carMesh3DBuildRunner.m'), runnerText);
+expected = 240;
+try
+    if ispref('CarMesh3D', 'MainLastBuildSeconds')
+        expected = max(30, getpref('CarMesh3D', 'MainLastBuildSeconds'));
+    end
+catch
+end
+startTime = datetime('now');
+startClock = tic;
+box = [];
+if flagVisible && ~isempty(figureHandle) && isvalid(figureHandle)
+    figure(figureHandle);
+    box = uiprogressdlg(figureHandle, 'Title', 'Building the mesh', 'Value', 0, ...
+        'Message', 'Starting a MATLAB for the build (about 15 s) ...', 'Cancelable', 'on', 'CancelText', 'Stop the build');
+    drawnow;
+end
+boxCleanup = onCleanup(@() fcn_INTERNAL_closeProgress(box));
+% (started through cmd so that what the build prints, warnings too, goes
+% to files: with nowhere to write, the first warning ended the build with
+% "iostream stream error", as in Claude's hidden tests on 2026-11-28)
+exe = fullfile(matlabroot, 'bin', 'win64', 'MATLAB.exe');
+commandText = sprintf('/c ""%s" -nosplash -sd "%s" -batch "carMesh3DBuildRunner" -logfile "%s" > "%s" 2> "%s""', ...
+    exe, runFolder, runLog, fullfile(runFolder, 'out.txt'), fullfile(runFolder, 'err.txt'));
+startInfo = System.Diagnostics.ProcessStartInfo('cmd.exe', commandText);
+startInfo.UseShellExecute = false;
+startInfo.CreateNoWindow = true;
+process = System.Diagnostics.Process.Start(startInfo);
+stepText = 'Starting a MATLAB for the build (about 15 s)';
+while ~process.HasExited
+    if ~isempty(box) && isvalid(box) && box.CancelRequested
+        [~, ~] = system(sprintf('taskkill /T /F /PID %d', process.Id));
+        flagStopped = true;
+        break;
+    end
+    stepText = fcn_INTERNAL_buildStep(runLog, stepText);
+    elapsed = toc(startClock);
+    if ~isempty(box) && isvalid(box)
+        box.Value = min(0.95, elapsed/expected);
+        box.Message = sprintf('%s\n%s so far; the last build took about %s. Started %s.\nYou can leave it: the main window shows the result when it is done.', ...
+            stepText, fcn_INTERNAL_minutes(elapsed), fcn_INTERNAL_minutes(expected), char(startTime, 'HH:mm'));
+    end
+    pause(1);
+end
+process.WaitForExit(30000);
+if ~flagStopped
+    flagBuilt = process.HasExited && process.ExitCode == 0;
+end
+if isfile(runLog)
+    copyfile(runLog, logFile, 'f');
+else
+    fcn_INTERNAL_writeText(logFile, 'The build MATLAB wrote no log.');
+end
+if ~flagBuilt && ~flagStopped
+    failText = fcn_INTERNAL_buildError(logFile);
+end
+if ~isempty(box) && isvalid(box)
+    box.Value = 1;
+    box.Message = 'Opening the viewers again and checking the gates ...';
+    drawnow;
+end
+end % Ends fcn_INTERNAL_runBuild
+
+%% fcn_INTERNAL_buildStep
+function stepText = fcn_INTERNAL_buildStep(runLog, stepText)
+% The step, from the last of these lines the build's log has so far
+try
+    text = fileread(runLog);
+catch
+    return;
+end
+steps = {'Cache stage1_mesh', 'Step 1 of 4: making the mesh from the download (the longest step)'; ...
+    'Finished mesh', 'Step 2 of 4: fitting the sizes and saving the mesh'; ...
+    'vehicleLevels_', 'Step 3 of 4: the detail levels and the outline'; ...
+    'vehicleOutline_', 'Step 4 of 4: the checks and their pictures'};
+if strlength(text) > 0 && strcmp(stepText, 'Starting a MATLAB for the build (about 15 s)')
+    stepText = 'Reading the vehicle''s files';
+end
+for ith_step = 1:size(steps, 1)
+    if contains(text, steps{ith_step, 1})
+        stepText = steps{ith_step, 2};
+    end
+end
+end % Ends fcn_INTERNAL_buildStep
+
+%% fcn_INTERNAL_buildError
+function failText = fcn_INTERNAL_buildError(logFile)
+% The first error line of a failed build's log, or a plain word
+failText = 'see the log';
+try
+    lines = splitlines(fileread(logFile));
+    row = find(startsWith(strtrim(lines), 'Error'), 1);
+    if ~isempty(row)
+        failText = strtrim(strjoin(lines(row:min(end, row + 1)), ' '));
+    end
+catch
+end
+end % Ends fcn_INTERNAL_buildError
+
+%% fcn_INTERNAL_removeRunFolder
+function fcn_INTERNAL_removeRunFolder(runFolder)
+% (the build's own folder in the temp folder: the runner, the path and
+% the log, which was copied to the working copy)
+try
+    if isfolder(runFolder)
+        rmdir(runFolder, 's');
+    end
+catch
+end
+end % Ends fcn_INTERNAL_removeRunFolder
+
+%% fcn_INTERNAL_runBuildHere
+function [flagBuilt, failText] = fcn_INTERNAL_runBuildHere(figureHandle, ~, scriptFile, logFile, functionsFolder, vehicleID, flagVisible)
+% (not Windows) The script run in this MATLAB, as before: its plot windows
+% hidden by the quiet stand-in for figure, which is taken off the path as
+% soon as the script ends, before anything else opens (T110)
+flagBuilt = false;
+failText = '';
+building = fcn_CarMesh3D_loadingWindow('Building the working copy (a few minutes)', Vehicle=vehicleID, FlagVisible=flagVisible);
+buildCleanup = onCleanup(@() building.Close());
+quietFolder = fcn_INTERNAL_quietFolder(functionsFolder);
+figuresBefore = findall(groot, 'Type', 'figure');
+visibleBefore = get(groot, 'DefaultFigureVisible');
+if ~isempty(quietFolder)
+    warningState = warning('off', 'MATLAB:dispatcher:nameConflict');
+    addpath(quietFolder, '-begin');
+    warning(warningState);
+end
+quietCleanup = onCleanup(@() fcn_INTERNAL_endQuiet(quietFolder, figuresBefore, visibleBefore));
+try
+    assignin('base', 'zzCarMesh3DMainScript', scriptFile);
+    set(groot, 'DefaultFigureVisible', 'off');
+    output = evalin('base', 'evalc(''run(zzCarMesh3DMainScript)'')');
+    evalin('base', 'clear zzCarMesh3DMainScript');
+    fcn_INTERNAL_writeText(logFile, output);
+    flagBuilt = true;
+catch buildError
+    fcn_INTERNAL_writeText(logFile, getReport(buildError, 'extended', 'hyperlinks', 'off'));
+    failText = buildError.message;
+end
+clear quietCleanup
+building.Close();
+if ~isempty(figureHandle) && isvalid(figureHandle)
+    figure(figureHandle);
+end
+end % Ends fcn_INTERNAL_runBuildHere
+
+%% fcn_INTERNAL_minutes
+function text = fcn_INTERNAL_minutes(seconds)
+% "1 min 05 s", or "40 s"
+seconds = round(seconds);
+if seconds < 60
+    text = sprintf('%d s', seconds);
+else
+    text = sprintf('%d min %02d s', floor(seconds/60), mod(seconds, 60));
+end
+end % Ends fcn_INTERNAL_minutes
+
+%% fcn_INTERNAL_gateCheck
+function gate = fcn_INTERNAL_gateCheck(assessFunction, key, workFolder, workFiles, changedWords, checked)
+% (checked: the automatic check already worked out, or left out)
+% A gate from its assessment function (as fcn_INTERNAL_gateOne, for any
+% gate): the automatic half (Mode='check'), and the person's answer from
+% the review file, kept only while its fingerprint matches. It passes
+% when both say yes
+gate = struct('Auto', false, 'Human', '', 'Mark', 'notDone', 'Text', '', 'Who', '');
+human = 'not answered yet (Check)';
+autoText = '';
+try
+    if nargin < 6 || isempty(checked)
+        checked = assessFunction(workFolder, Mode='check');
+    end
+    gate.Auto = checked.Pass;
+    autoText = checked.CheckText;
+    reviewFile = fullfile(workFiles.ChecksFolder, sprintf('review_%s.mat', workFiles.ID));
+    if isfile(reviewFile)
+        saved = load(reviewFile, 'vvAnswers');
+        row = find(saved.vvAnswers.Key == string(key) & strlength(saved.vvAnswers.Answer) > 0, 1);
+        if ~isempty(row)
+            if strcmp(char(saved.vvAnswers.Fingerprint(row)), checked.Fingerprint)
+                gate.Human = char(saved.vvAnswers.Answer(row));
+                human = sprintf('you answered %s', gate.Human);
+                gate.Who = fcn_INTERNAL_answeredBy(saved.vvAnswers, row);
+            else
+                gate.Human = 'stale';
+                human = sprintf('your answer is out of date: %s since (Check again)', changedWords);
+            end
+        end
+    end
+catch checkError
+    autoText = sprintf('the check could not run: %s', checkError.message);
+end
+if gate.Auto
+    gate.Text = sprintf('%s; %s.', autoText, human);
+else
+    gate.Text = sprintf('Automatic check <font color="#b00000">not passed</font>: %s; %s.', autoText, human);
+end
+if gate.Auto && strcmp(gate.Human, 'Yes')
+    gate.Mark = 'done';
+elseif strcmp(gate.Human, 'No') || (~gate.Auto && ~isempty(gate.Human) && ~strcmp(gate.Human, 'stale'))
+    gate.Mark = 'failed';
+elseif strcmp(gate.Human, 'stale')
+    gate.Mark = 'outOfDate';
+end
+end % Ends fcn_INTERNAL_gateCheck
+
+%% fcn_INTERNAL_closeProgress
+function fcn_INTERNAL_closeProgress(progress)
+if ~isempty(progress) && isvalid(progress)
+    close(progress);
+end
+end % Ends fcn_INTERNAL_closeProgress
+
+%% fcn_INTERNAL_takePlace
+function fcn_INTERNAL_takePlace(figureHandle, position, windowState)
+% (a window put where another was, at its size; maximized or full screen as it was)
+if isempty(figureHandle) || ~isvalid(figureHandle)
+    return;
+end
+if strcmp(windowState, 'normal')
+    figureHandle.WindowState = 'normal';
+    figureHandle.Position = position;
+else
+    figureHandle.Position = position;
+    figureHandle.WindowState = windowState;
+end
+end % Ends fcn_INTERNAL_takePlace

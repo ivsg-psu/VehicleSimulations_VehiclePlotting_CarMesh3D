@@ -128,6 +128,11 @@ function [fixedMesh, faceFlips, window] = fcn_CarMesh3D_fixFaceDirections(vehicl
 %   %   % third coloring, Normals (each face's unit normal as its red,
 %   %   % green and blue) (T96b, Sean 15:04)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_fixFaceDirections
+%   % * The shared window frame: the panel, Undo, Revert and Save on the rail;
+%   %   % Caller option
+
 % TO-DO:
 %
 % (none)
@@ -137,6 +142,8 @@ arguments
     options.FlipsFile = []      % Where the flips are saved; [] for the default
     options.FlagWait = false    % Wait until the window is closed
     options.FlagVisible = true  % Build the window hidden (tests)
+    options.Caller = ''         % 'main' when the main window opened it (its close returns there)
+    options.ConfirmFcn = []     % Tests: f(message, title, choices) answers the window's questions in place of a dialog
     options.FigNum = []         % Not used (a window); -1 for fast mode
 end
 
@@ -179,18 +186,9 @@ vehicleName = 'mesh';
 if ischar(vehicleInput) || isstring(vehicleInput)
     vehicleFiles = fcn_CarMesh3D_findVehicleFiles(char(vehicleInput), FigNum=-1);
     vehicleName = vehicleFiles.Name;
-    baseMesh = [];
-    stage1File = fullfile(vehicleFiles.Folder, 'cache', 'stage1_mesh.mat');
-    if isfile(stage1File)
-        stage1 = load(stage1File, 'cacheOutputs');
-        if isfield(stage1, 'cacheOutputs') && isfield(stage1.cacheOutputs, 'vehicleMesh')
-            baseMesh = stage1.cacheOutputs.vehicleMesh;
-        end
-    end
-    if isempty(baseMesh)
-        loaded = load(vehicleFiles.MeshFile, 'vehicleMesh');
-        baseMesh = loaded.vehicleMesh;
-    end
+    % (the stage-1 mesh if the vehicle has one, else the built mesh: the
+    % same mesh "Do all faces point out?" judges; T103)
+    baseMesh = fcn_CarMesh3D_faceDirectionsMesh(vehicleFiles, FigNum=-1);
     flipsFile = fullfile(vehicleFiles.Folder, sprintf('faceFlips_%s.mat', vehicleFiles.ID));
 else
     baseMesh = vehicleInput;
@@ -279,37 +277,56 @@ startFlipped = flipped;   % (Revert to start comes back here)
 %%%% The window: a title bar; a top bar (the menu, Undo, Save, the
 %%%% status); the menu's column at the left with the Face Directions
 %%%% panel; the model; a hint line
-visibleText = 'on';
-if ~options.FlagVisible
-    visibleText = 'off';
-end
-figureHandle = uifigure('Name', sprintf('fcn_CarMesh3D_fixFaceDirections: %s', vehicleName), 'Position', [80 80 1300 820], ...
-    'Visible', visibleText);
-contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_fixFaceDirections', Subtitle=vehicleName, FigNum=-1);
-rootGrid = uigridlayout(contentPanel, [3 1], 'RowHeight', {36, '1x', 20}, 'Padding', [6 4 6 4], 'RowSpacing', 3);
-topGrid = uigridlayout(rootGrid, [1 5], 'ColumnWidth', {90, 80, 110, 80, '1x'}, 'Padding', [0 2 0 2], 'ColumnSpacing', 6);
-menuButton = uibutton(topGrid, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'FontSize', 13, 'Tag', 'facesMenu', ...
-    'Tooltip', 'Open a panel at the left (pick an open one again to close it)');
-uibutton(topGrid, 'Text', 'Undo', 'ButtonPushedFcn', @(~,~) undoFlip(), 'Tag', 'facesUndo', ...
-    'Tooltip', 'Take back the last step (a selection, Esc, Apply, a revert); press again to go further back. Ctrl+Z.');
-uibutton(topGrid, 'Text', 'Revert to start', 'ButtonPushedFcn', @(~,~) revertToStart(true), 'Tag', 'facesRevert', ...
-    'Tooltip', 'Go back to the flips as they were when this window opened (asks first; Undo takes it back). The file changes only when you Save.');
-uibutton(topGrid, 'Text', 'Save', 'ButtonPushedFcn', @(~,~) saveFlips(), 'FontWeight', 'bold', 'BackgroundColor', [0.85 0.95 0.85], ...
-    'Tag', 'facesSave', 'Tooltip', 'Save the flips (by face position) to the vehicle''s faceFlips file, for its build to replay. Ctrl+S.');
+% (the frame every CarMesh3D window shares: the side rail, coloured as an
+% editor, with Undo, Revert and Save and the Face Directions panel; the
+% title "Face Directions — vehicle"; Sean 2026-11-28 09:20)
+shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_fixFaceDirections', Role='editor', Vehicle=vehicleName, ...
+    Position=[80 80 1300 820], FlagVisible=options.FlagVisible, Exit=@() closeWindow(), ...
+    ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
+figureHandle = shell.Figure;
+panelMenu = shell.Menu;
+yellowBand = [1 0.96 0.85];   % (editing work, rule G8)
+facesPanel = shell.AddPanel('Face Directions', char(9681), 'Face Directions: colours, brush, select and apply');
+railMenu = shell.RailButtons();
+railMenu(1).Tag = 'facesMenu';   % (the panel's icon: the old ☰ Menu's tag, kept for tests)
+undoButton = shell.AddButton('Undo', char(8630), @() undoFlip(), 'top', ...
+    'Undo: take back the last step (a selection, Esc, Apply, a revert); press again to go further back. Ctrl+Z.');
+undoButton.Tag = 'facesUndo';
+revertButton = shell.AddButton('Revert to start', char(8676), @() revertToStart(true), 'top', ...
+    'Revert to start: go back to the flips as they were when this window opened (asks first; Undo takes it back). The file changes only when you Save.');
+revertButton.Tag = 'facesRevert';
+saveButton = shell.AddButton('Save', char(8681), @() saveFlips(), 'top', ...
+    'Save the flips (by face position) to the vehicle''s faceFlips file, for its build to replay. Ctrl+S.');
+saveButton.Tag = 'facesSave';
+% (Reset view at the bottom of the rail, as in every window with a 3D view:
+% T98)
+resetRail = shell.AddButton('Reset view', char(8634), @() resetView(), 'bottom', 'Reset view: back to the starting view');
+resetRail.Tag = 'facesResetView';
+rootGrid = uigridlayout(shell.Content, [3 1], 'RowHeight', {28, '1x', 20}, 'Padding', [6 4 6 4], 'RowSpacing', 3);
 % (the status in the buttons' font size: "Not saved" is an important
 % message, easy to miss in small type; T96b, Sean 15:04)
+% (the top row: the status, then Mesh, Grid and the sun/moon at the top right,
+% as in the viewers; T100, Sean 2026-11-28 14:48)
+topGrid = uigridlayout(rootGrid, [1 4], 'ColumnWidth', {'1x', 78, 70, 40}, 'Padding', [0 0 0 0], 'ColumnSpacing', 4);
 statusLabel = uilabel(topGrid, 'Text', '', 'Interpreter', 'html', 'FontSize', 12, 'Tag', 'facesStatus');
-bodyGrid = uigridlayout(rootGrid, [1 2], 'ColumnWidth', {320, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
-menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
-panelMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
-    Exit=@() closeWindow(), ExitTag='facesExit', FigNum=-1);
-yellowBand = [1 0.96 0.85];   % (editing work, rule G8)
-facesPanel = panelMenu.AddPanel('Face Directions', yellowBand);
+meshToggle = uibutton(topGrid, 'state', 'Text', [char(9651) ' Mesh'], 'FontSize', 13, 'Tag', 'meshToggle', 'Value', false, ...
+    'Tooltip', 'Mesh: the faces'' edges drawn (pressed) or not', 'ValueChangedFcn', @(source,~) setFlagMesh(source.Value));
+groundToggle = uibutton(topGrid, 'state', 'Text', [char(9638) ' Grid'], 'FontSize', 13, 'Tag', 'groundToggle', 'Value', true, ...
+    'Tooltip', 'Grid: the ground in 1 m squares, by day and at night (pressed) or not', 'ValueChangedFcn', @(source,~) setFlagGround(source.Value));
+dayNightButton = uibutton(topGrid, 'Text', char(9728), 'FontSize', 18, 'Tag', 'dayNightButton', ...
+    'BackgroundColor', [1 1 1], 'FontColor', [0.85 0.55 0.05], 'Tooltip', 'Day (click for night)', 'ButtonPushedFcn', @(~,~) toggleDayNight());
+flagNight = false;
+bodyGrid = uigridlayout(rootGrid, [1 1], 'ColumnWidth', {'1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
 modelPanel = uipanel(bodyGrid, 'BorderType', 'none', 'BackgroundColor', 'w');
 hintLabel = uilabel(rootGrid, 'Text', '', 'Interpreter', 'html', 'FontColor', [0.35 0.35 0.35], 'Tag', 'facesHint');
 
 % The model
-modelAxes = uiaxes(modelPanel, 'Units', 'normalized', 'Position', [0 0 1 1], 'Tag', 'facesAxes');
+% (the model in a 1 x 1 grid, so it always fills its panel: placed by a
+% normalized Position it could keep the size and place it had while the
+% window was being built, small and off-centre, and drags on the vehicle
+% then fell outside it and were ignored; T110, Sean 2026-11-29 01:12)
+modelGrid = uigridlayout(modelPanel, [1 1], 'Padding', [0 0 0 0], 'BackgroundColor', [1 1 1]);
+modelAxes = uiaxes(modelGrid, 'Tag', 'facesAxes');
 modelAxes.Toolbar.Visible = 'off';
 disableDefaultInteractivity(modelAxes);
 axis(modelAxes, 'equal');
@@ -330,15 +347,22 @@ view(modelAxes, -35, 20);
 lightHandle = camlight(modelAxes, 'headlight');
 light(modelAxes, 'Position', [0 0 1], 'Style', 'infinite', 'Color', [0.35 0.35 0.35]);   % (from above, faint)
 lighting(modelAxes, 'flat');
+groundPatch = fcn_INTERNAL_ground(modelAxes, baseMesh.Vertices);
+% (framed on the vehicle, not the ground: the ground is unclipped)
+vehicleLow = min(baseMesh.Vertices, [], 1); vehicleHigh = max(baseMesh.Vertices, [], 1);
+set(modelAxes, 'XLim', [vehicleLow(1) vehicleHigh(1)], 'YLim', [vehicleLow(2) vehicleHigh(2)], 'ZLim', [vehicleLow(3)-0.02 vehicleHigh(3)]);
+startCamera = {modelAxes.CameraPosition, modelAxes.CameraTarget, modelAxes.CameraUpVector, modelAxes.CameraViewAngle};
+sunLight = findobj(modelAxes, 'Type', 'light', '-and', 'Position', [0 0 1]);
 
 % The Face Directions panel
-panelGrid = uigridlayout(facesPanel, [10 1], 'RowHeight', {170, 22, 26, 22, 26, 30, 34, 26, 60, '1x'}, 'Padding', [8 8 8 8], ...
+panelGrid = uigridlayout(facesPanel, [11 1], 'RowHeight', {190, 22, 26, 22, 26, 30, 34, 26, 60, '1x', 48}, 'Padding', [8 8 8 8], ...
     'RowSpacing', 4, 'Scrollable', 'on', 'BackgroundColor', yellowBand);
 uilabel(panelGrid, 'Interpreter', 'html', 'WordWrap', 'on', 'Tag', 'facesLegend', 'Text', ...
     ['<b>Colors</b> (seen from outside):<br>' ...
     '<font color="#1f9e3a">&#9632;</font> points out<br>' ...
     '<font color="#d42020">&#9632;</font> points in: a suggested flip (outlined)<br>' ...
-    '<font color="#8c8c8c">&#9632;</font> cannot tell from the shape (inside the body, or open on both sides): kept as it is<br>' ...
+    '<font color="#8c8c8c">&#9632;</font> cannot tell: a line out of the face meets the body on both sides (inside the body), ' ...
+    'or on neither (wheel wells, the edges of open panels). Left as it is; usually nothing to do<br>' ...
     '<font color="#e6b800">&#9632;</font> selected (Apply flips it)<br>' ...
     '<i>The suggestions are hints, from one line out of each face: a face in a narrow gap can be suggested wrongly. Look before flipping them all.</i>']);
 uilabel(panelGrid, 'Text', 'Color the model by?', 'FontWeight', 'bold');
@@ -363,13 +387,23 @@ uilabel(panelGrid, 'Interpreter', 'html', 'WordWrap', 'on', 'VerticalAlignment',
     'Ctrl+drag: the faces under the brush<br>Ctrl+Shift with any of these: unselect; Esc: unselect all<br>' ...
     '<b>Then</b> Apply flips them; look; Save.<br>' ...
     'Left-drag rotates, right-drag pans, the wheel zooms.']);
+% (the way on: one large button, saving the flips (none is fine: nothing
+% needed turning) and closing; T100, Sean 14:52: "no obvious button")
+if strcmp(char(options.Caller), 'main')
+    doneText = 'Save and return to the main window';
+else
+    doneText = 'Save and close';
+end
+doneButton = uibutton(panelGrid, 'Text', doneText, 'FontSize', 15, 'FontWeight', 'bold', 'Tag', 'facesDone', ...
+    'BackgroundColor', [0.98 0.78 0.459], 'ButtonPushedFcn', @(~,~) saveAndClose(), ...
+    'Tooltip', 'Save the face flips (even none: it records that the faces were looked at), then close this window.');
+doneButton.Layout.Row = 11;
 fcn_INTERNAL_selectRadio(colorGroup, colorBy);
 fcn_INTERNAL_selectRadio(brushGroup, brushName);
 panelMenu.OpenPanels({'Face Directions'});
 
 set(figureHandle, 'WindowButtonDownFcn', @(~,~) onDown(), 'WindowButtonMotionFcn', @(~,~) onMove(), ...
-    'WindowButtonUpFcn', @(~,~) onUp(), 'WindowScrollWheelFcn', @onScroll, 'WindowKeyPressFcn', @onKey, ...
-    'CloseRequestFcn', @(~,~) closeWindow());
+    'WindowButtonUpFcn', @(~,~) onUp(), 'WindowScrollWheelFcn', @onScroll, 'WindowKeyPressFcn', @onKey);
 showFaces();
 setHint('Red faces point into the vehicle as seen from outside. Select them (Ctrl+click, Ctrl+double-click, Ctrl+drag, or "Select the suggested faces"), look, then Apply to flip them. Save when done.');
 
@@ -455,7 +489,9 @@ fixedMesh = getFixedMesh();
         if ~isvalid(statusLabel)
             return;
         end
-        if isUnsaved()
+        if any(selected) && ~isUnsaved()
+            statusLabel.Text = sprintf('<font color="#b05000"><b>%d selected, not flipped yet:</b> Apply flips them (saved: %d faces flipped)</font>', nnz(selected), nnz(flipped));
+        elseif isUnsaved()
             statusLabel.Text = sprintf('<font color="#b05000"><b>Not saved:</b> %d faces flipped</font>', nnz(flipped));
         elseif isempty(flipsFile)
             statusLabel.Text = sprintf('Kept in the window only (no flips file): %d faces flipped', nnz(flipped));
@@ -502,8 +538,8 @@ fixedMesh = getFixedMesh();
         end
     end
 
-    function setMenuWidth(width)
-        bodyGrid.ColumnWidth{1} = width;
+    function setMenuWidth(~)
+        % (the frame sizes the panel column itself)
     end
 
     %% Flips
@@ -635,7 +671,7 @@ fixedMesh = getFixedMesh();
         faces = find(pieces == pieces(face));
     end
 
-    function saveFlips()
+    function flagSaved = saveFlips()
         % The flips, by face position and the way each face now points, to
         % the flips file (if any): the faces flipped here, and those saved
         % before (fcn_CarMesh3D_applyFaceFlips replays them)
@@ -644,11 +680,46 @@ fixedMesh = getFixedMesh();
         faceFlips = struct('Points', centers(savedFaces,:), ...
             'Normals', fcn_INTERNAL_normals(baseMesh.Vertices, faces(savedFaces,:)), 'NumFaces', numFaces, 'Who', whoName, ...
             'SavedOn', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
+        flagSaved = true;
         if ~isempty(flipsFile)
             save(flipsFile, 'faceFlips');
+            % (read back: the file must hold what was meant to be saved)
+            try
+                check = load(flipsFile, 'faceFlips');
+                flagSaved = size(check.faceFlips.Points,1) == numel(savedFaces);
+            catch
+                flagSaved = false;
+            end
+            if ~flagSaved
+                statusLabel.Text = '<font color="#b00000"><b>Save failed:</b> the flips file does not hold the flips. Nothing was closed.</font>';
+                tellUser(sprintf('The flips were not saved correctly to %s. The window stays open; try Save again.', flipsFile), 'Save failed');
+                return;
+            end
         end
         savedFlipped = flipped;
         updateStatus();
+        setHint(sprintf('Saved: %d face(s) flipped, checked in the file.', numel(savedFaces)));
+    end
+
+    function choice = askUser(message, title, choices, defaultIndex, cancelIndex)
+        % A question for the user: a dialog in the window, or the tests' answer
+        % (ConfirmFcn). A hidden window with no ConfirmFcn asks nothing and
+        % keeps what was there before: closing does not save
+        if ~isempty(options.ConfirmFcn)
+            choice = char(options.ConfirmFcn(message, title, choices));
+        elseif isvalid(figureHandle) && strcmp(figureHandle.Visible, 'on')
+            choice = uiconfirm(figureHandle, message, title, 'Options', choices, 'DefaultOption', defaultIndex, 'CancelOption', cancelIndex);
+        else
+            choice = choices{max(1, cancelIndex - 1)};   % (hidden: Discard, or Save without them)
+        end
+    end
+
+    function tellUser(message, title)
+        if ~isempty(options.ConfirmFcn)
+            options.ConfirmFcn(message, title, {'OK'});
+        elseif isvalid(figureHandle) && strcmp(figureHandle.Visible, 'on')
+            uialert(figureHandle, message, title);
+        end
     end
 
     function meshOut = getFixedMesh()
@@ -940,18 +1011,109 @@ fixedMesh = getFixedMesh();
         figureHandle.CurrentPoint = pointBefore;
     end
 
+    function resetView()
+        % (the camera back to how the window opened)
+        set(modelAxes, 'CameraPosition', startCamera{1}, 'CameraTarget', startCamera{2}, 'CameraUpVector', startCamera{3}, 'CameraViewAngle', startCamera{4});
+        moveLight();
+    end
+
+    function saveAndClose()
+        % Save and close. Faces selected but not yet flipped are asked about
+        % first: before, they were dropped without a word (T114, Sean
+        % 2026-11-30 10:58: the 834 suggested faces were selected, Save and
+        % return wrote 0 flips, and nothing said so)
+        numSelected = nnz(selected);
+        if numSelected > 0
+            choice = askUser(sprintf(['%d face(s) are selected but not flipped yet (Apply flips them). ' ...
+                'Flip them, then save?'], numSelected), 'Selected faces not flipped', ...
+                {'Flip them and save', 'Save without them', 'Cancel'}, 1, 3);
+            if strcmp(choice, 'Cancel')
+                return;
+            elseif strcmp(choice, 'Flip them and save')
+                applySelection();
+            else
+                selected(:) = false;   % (Save without them: the selection is let go, so closing does not ask again)
+            end
+        end
+        if ~saveFlips()
+            return;   % (the save did not check out: the window stays open)
+        end
+        closeWindow();
+    end
+
+    %% Mesh, Grid and day or night (as in the viewers)
+    function setFlagMesh(flagOn)
+        meshToggle.Value = logical(flagOn);
+        if flagOn
+            edgeColor = [0.2 0.2 0.2] + 0.6*flagNight;
+        else
+            edgeColor = 'none';
+        end
+        modelPatch.EdgeColor = edgeColor;
+    end
+
+    function setFlagGround(flagOn)
+        groundToggle.Value = logical(flagOn);
+        groundPatch.Visible = matlab.lang.OnOffSwitchState(flagOn);
+    end
+
+    function toggleDayNight()
+        % (night: a dark sky and ground, the model lit by the headlight
+        % alone; the direction colors stay, so the faces can still be judged)
+        flagNight = ~flagNight;
+        if flagNight
+            sky = [0.04 0.05 0.09];
+            groundPatch.FaceVertexCData = groundPatch.UserData.Night;
+            set(sunLight, 'Visible', 'off');
+            set(dayNightButton, 'Text', char(9790), 'BackgroundColor', [0.12 0.14 0.22], 'FontColor', [0.95 0.93 0.75], 'Tooltip', 'Night (click for day)');
+        else
+            sky = [1 1 1];
+            groundPatch.FaceVertexCData = groundPatch.UserData.Day;
+            set(sunLight, 'Visible', 'on');
+            set(dayNightButton, 'Text', char(9728), 'BackgroundColor', [1 1 1], 'FontColor', [0.85 0.55 0.05], 'Tooltip', 'Day (click for night)');
+        end
+        modelAxes.Color = sky;
+        modelPanel.BackgroundColor = sky;
+        modelGrid.BackgroundColor = sky;
+        setFlagMesh(meshToggle.Value);
+    end
+
     function closeWindow()
         if ~isvalid(figureHandle)
             return;
         end
-        if isUnsaved() && ~isempty(flipsFile) && strcmp(figureHandle.Visible, 'on')
-            choice = uiconfirm(figureHandle, 'The face flips have changes that are not saved. Save them?', ...
-                'Face flips', 'Options', {'Save', 'Discard', 'Cancel'}, 'DefaultOption', 1, 'CancelOption', 3);
+        % (unsaved flips, or faces selected but not flipped: asked before
+        % closing, whichever way the window closes: its X, the rail's
+        % close, or the main window closing it)
+        numSelected = nnz(selected);
+        if (isUnsaved() || numSelected > 0) && ~isempty(flipsFile)
+            parts = {};
+            if isUnsaved()
+                parts{end+1} = sprintf('the flips have changes that are not saved (%d faces flipped)', nnz(flipped));
+            end
+            if numSelected > 0
+                parts{end+1} = sprintf('%d face(s) are selected but not flipped yet', numSelected);
+            end
+            message = [upper(parts{1}(1)) parts{1}(2:end)];
+            if numel(parts) > 1
+                message = [message '; and ' parts{2}];
+            end
+            if numSelected > 0
+                choices = {'Flip selected and save', 'Save flips only', 'Discard', 'Cancel'};
+            else
+                choices = {'Save', 'Discard', 'Cancel'};
+            end
+            choice = askUser([message '. Save before closing?'], 'Face flips not saved', choices, 1, numel(choices));
             if strcmp(choice, 'Cancel')
                 return;
             end
-            if strcmp(choice, 'Save')
-                saveFlips();
+            if strcmp(choice, 'Flip selected and save')
+                applySelection();
+            end
+            if any(strcmp(choice, {'Save', 'Save flips only', 'Flip selected and save'}))
+                if ~saveFlips()
+                    return;
+                end
             end
         end
         fixedMesh = getFixedMesh();
@@ -1013,3 +1175,39 @@ if ~isempty(extraInputs)
     modifiers = extraInputs{1};
 end
 end % Ends fcn_INTERNAL_modifiers
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D (flips not saved: asks whether to save them)';
+else
+    tooltip = 'Close this window (flips not saved: asks whether to save them)';
+end
+end % Ends fcn_INTERNAL_exitTooltip
+
+%% fcn_INTERNAL_ground
+function groundPatch = fcn_INTERNAL_ground(axesHandle, vertices)
+% The ground in 1 m squares under the vehicle, 10 m past it (as in the
+% viewers), two shades; its day and night colors kept in UserData
+groundZ = min(vertices(:,3)) - 0.01;
+lowCorner = floor(min(vertices(:,1:2), [], 1)) - 10;
+highCorner = ceil(max(vertices(:,1:2), [], 1)) + 10;
+[gridX, gridY] = meshgrid(lowCorner(1):highCorner(1)-1, lowCorner(2):highCorner(2)-1);
+numSquares = numel(gridX);
+corners = [0 0; 1 0; 1 1; 0 1];
+groundVertices = zeros(4*numSquares, 3);
+groundVertices(:,3) = groundZ;
+for ith_corner = 1:4
+    groundVertices(ith_corner:4:end, 1:2) = [gridX(:) gridY(:)] + corners(ith_corner,:);
+end
+groundFaces = reshape(1:4*numSquares, 4, [])';
+flagDark = mod(gridX(:) + gridY(:), 2) == 0;
+dayColors = repmat([0.93 0.93 0.93], numSquares, 1);
+dayColors(flagDark,:) = repmat([0.86 0.86 0.86], nnz(flagDark), 1);
+nightColors = repmat([0.10 0.11 0.14], numSquares, 1);
+nightColors(flagDark,:) = repmat([0.07 0.08 0.10], nnz(flagDark), 1);
+groundPatch = patch(axesHandle, 'Faces', groundFaces, 'Vertices', groundVertices, 'FaceColor', 'flat', ...
+    'FaceVertexCData', dayColors, 'EdgeColor', 'none', 'FaceLighting', 'none', 'HitTest', 'off', 'PickableParts', 'none', ...
+    'Clipping', 'off', 'Tag', 'facesGround', 'UserData', struct('Day', dayColors, 'Night', nightColors));
+end % Ends fcn_INTERNAL_ground

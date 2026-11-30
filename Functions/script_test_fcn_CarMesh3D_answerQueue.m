@@ -381,9 +381,11 @@ delete(figureHandle);
 assert(isempty(timerfindall('Tag', 'answerQueueWatch')), 'The watch stops with the window');
 fcn_INTERNAL_writeItems(queueFolder, items);
 
-%% Exit: the menu's last line
+%% Exit: the close button, last on the rail
 [~, figureHandle] = fcn_CarMesh3D_answerQueue(queueFolder, Who='ZZT', FlagClipboard=false, FlagVisible=false, FlagRemember=false);
-figureHandle.UserData.Menu.Exit();
+exitButton = findall(figureHandle, 'Tag', 'aqExit');
+assert(isscalar(exitButton) && strcmp(ancestor(exitButton, 'uipanel').Tag, 'shellRail'), 'Close, last on the rail');
+exitButton.ButtonPushedFcn(exitButton, []);
 assert(~isvalid(figureHandle));
 
 %% FAST mode cases

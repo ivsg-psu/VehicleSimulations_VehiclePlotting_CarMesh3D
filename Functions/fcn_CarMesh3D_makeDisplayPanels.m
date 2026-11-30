@@ -322,7 +322,7 @@ end
         % (with the camera's angles and distance), the see-through body,
         % and the photos (their folder, turning the model with them, their
         % size: moved here from under the photo, Sean 2026-11-24 03:43)
-        rowHeights = {22, 24, 24, 24, 24, 28, 28, 'fit', 22, 50, 22, 28, 30, 24, 24, 22, 24};   % (row 8, the camera readout: four lines)
+        rowHeights = {22, 24, 24, 24, 24, 28, 28, 'fit', 22, 50, 22, 24, 28, 30, 24, 24, 22, 24};   % (row 8, the camera readout: four lines)
         grid = uigridlayout(options.Overall, [numel(rowHeights) 2], 'RowHeight', rowHeights, 'ColumnWidth', {150, '1x'}, ...
             'Padding', [8 8 8 8], 'RowSpacing', 6, 'BackgroundColor', band, 'Scrollable', 'on');
         fcn_INTERNAL_heading(grid, 1, 'Mesh display', '');
@@ -363,27 +363,41 @@ end
             'ValueChangedFcn', @(source,~) setOverallSeeThrough(source.Value/100));
         fcn_INTERNAL_place(overallControls.SeeThrough, 10, [1 2]);
         fcn_INTERNAL_heading(grid, 11, 'Photos', '');
-        fcn_INTERNAL_gridText(grid, 12, 1, 'Photo folder', 'normal', 'Where the ViewInDegrees_<angle> photos are');
+        % (the photos beside the mesh, or not, in this window only: with many
+        % viewers open, Sean 2026-11-28 23:49)
+        fcn_INTERNAL_gridText(grid, 12, 1, 'Show photos alongside the mesh?', 'normal', ...
+            'Off: no photo or dial in this window; the model takes their room (this window only)');
+        overallControls.ShowPhotos = fcn_INTERNAL_radioRow(grid, {'Off', 'On'}, {false, true}, 52, ...
+            @(value) setShowPhotos(value), 'showPhotos');
+        fcn_INTERNAL_place(overallControls.ShowPhotos, 12, 2);
+        fcn_INTERNAL_gridText(grid, 13, 1, 'Photo folder', 'normal', 'Where the ViewInDegrees_<angle> photos are');
         overallControls.PhotoBrowse = uibutton(grid, 'Text', 'Browse...', 'ButtonPushedFcn', @(~,~) browsePhotoFolder(), 'Tag', 'overallPhotoBrowse', ...
             'Tooltip', 'Pick another folder of ViewInDegrees_<angle> photos');
-        fcn_INTERNAL_place(overallControls.PhotoBrowse, 12, 2);
-        overallControls.PhotoFolder = fcn_INTERNAL_gridText(grid, 13, 1, '', 'normal', '');
+        fcn_INTERNAL_place(overallControls.PhotoBrowse, 13, 2);
+        overallControls.PhotoFolder = fcn_INTERNAL_gridText(grid, 14, 1, '', 'normal', '');
         overallControls.PhotoFolder.Layout.Column = [1 2];
         set(overallControls.PhotoFolder, 'FontColor', [0.3 0.3 0.3], 'FontSize', 11, 'WordWrap', 'on', 'Tag', 'overallPhotoFolder');
-        fcn_INTERNAL_gridText(grid, 14, 1, 'Turn model with photo?', 'normal', ...
+        fcn_INTERNAL_gridText(grid, 15, 1, 'Turn model with photo?', 'normal', ...
             'On: picking a photo on the dial turns the model to the same side');
         overallControls.TurnWithPhoto = fcn_INTERNAL_radioRow(grid, {'Off', 'On'}, {false, true}, 52, ...
             @(value) setTurnWithPhoto(value), 'turnWithPhoto');
-        fcn_INTERNAL_place(overallControls.TurnWithPhoto, 14, 2);
-        fcn_INTERNAL_gridText(grid, 15, 1, 'Turn photo with model?', 'normal', ...
+        fcn_INTERNAL_place(overallControls.TurnWithPhoto, 15, 2);
+        fcn_INTERNAL_gridText(grid, 16, 1, 'Turn photo with model?', 'normal', ...
             'On: turning the model moves the dial''s arrow and the photo to the same side');
         overallControls.TurnPhotoWithModel = fcn_INTERNAL_radioRow(grid, {'Off', 'On'}, {false, true}, 52, ...
             @(value) setTurnPhotoWithModel(value), 'turnPhotoWithModel');
-        fcn_INTERNAL_place(overallControls.TurnPhotoWithModel, 15, 2);
-        fcn_INTERNAL_gridText(grid, 16, 1, 'Photo size?', 'normal', 'The photo''s height (its corner can also be dragged)');
+        fcn_INTERNAL_place(overallControls.TurnPhotoWithModel, 16, 2);
+        fcn_INTERNAL_gridText(grid, 17, 1, 'Photo size?', 'normal', 'The photo''s height (its corner can also be dragged)');
         overallControls.PhotoSize = fcn_INTERNAL_radioRow(grid, {'Small', 'Medium', 'Large'}, {220, 300, 420}, 60, ...
             @(value) setPhotoSize(value), 'photoSize', true);
-        fcn_INTERNAL_place(overallControls.PhotoSize, 17, [1 2]);
+        fcn_INTERNAL_place(overallControls.PhotoSize, 18, [1 2]);
+        markOverall();
+    end
+
+    function setShowPhotos(value)
+        if isfield(viewer, 'SetFlagShowPhotos')
+            viewer.SetFlagShowPhotos(logical(value));
+        end
         markOverall();
     end
 
@@ -474,6 +488,9 @@ end
         flagNightNow = logical(viewer.FlagNight());
         fcn_INTERNAL_selectRadio(overallControls.Night, flagNightNow);
         fcn_INTERNAL_selectRadio(overallControls.Ground, logical(viewer.FlagGround()));
+        if isfield(viewer, 'FlagShowPhotos') && isfield(overallControls, 'ShowPhotos')
+            fcn_INTERNAL_selectRadio(overallControls.ShowPhotos, logical(viewer.FlagShowPhotos()));
+        end
         overallControls.SeeThrough.Value = 100*viewer.SeeThrough();
         % (at night the vehicle is drawn in its own colors, solid: Colors?
         % and the see-through body act by day only, and say so; Sean's T3,

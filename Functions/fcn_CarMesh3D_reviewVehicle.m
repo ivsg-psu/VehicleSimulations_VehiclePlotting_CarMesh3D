@@ -192,6 +192,16 @@ function [answers, figureHandle] = fcn_CarMesh3D_reviewVehicle(vehicleInput, opt
 %   % * The window's name is its title ("V&V Review"), from the title bar
 %   %   % (T99)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_reviewVehicle
+%   % * The shared window frame (gate colours): Shared GUI settings and the
+%   %   % questions from the rail; one gate: no Previous, Next or Summary; Caller option
+
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_reviewVehicle
+%   % * A gate of the main window: no vehicle row or counts, Submit, no
+%   %   % Summary or approval (Sean, T101)
+
 % TO-DO:
 %
 % 2026_11_25 by Sean Brennan, sbrennan@psu.edu
@@ -207,6 +217,7 @@ arguments
     options.ExamplesFolder = '' % Saved examples; '' for the repo's Data/VandV/Examples
     options.Start = ''          % The question to open at (its key), or 'summary'
     options.FlagVisible = true      % false: built hidden (tests)
+    options.Caller = ''             % 'main' when the main window opened it (its close returns there)
     options.FigNum = []         % Not used; -1 skips input checks
 end
 
@@ -284,9 +295,19 @@ lastSeconds = NaN;
 flagShowing = false;      % (the answer buttons being set by the window, not the user)
 
 %% The window
-figureHandle = uifigure('Name', 'fcn_CarMesh3D_reviewVehicle', 'Position', [40 40 1400 900], 'Tag', 'vvWindow', ...
-    'Visible', 'off', 'Color', [1 1 1], 'CloseRequestFcn', @(~,~) onClose(), 'AutoResizeChildren', 'off');
-[contentPanel, titleBar] = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_reviewVehicle', FigNum=-1);
+% (the frame every CarMesh3D window shares: the side rail, coloured as a
+% gate, opening Shared GUI settings and the list of questions; the title
+% "V&V Review — vehicle"; Sean 2026-11-28 09:20. Built hidden; shown once
+% filled.)
+shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_reviewVehicle', Role='gate', Position=[40 40 1400 900], ...
+    FlagVisible=false, Exit=@() onClose(), Tag='vvWindow', ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
+figureHandle = shell.Figure;
+figureHandle.Color = [1 1 1];
+figureHandle.AutoResizeChildren = 'off';
+railNow = shell.RailButtons();
+railNow(end).Tag = 'vvExit';   % (the close button: the old menu's Exit tag, kept for tests)
+contentPanel = shell.Content;
+titleBar = struct('SetSubtitle', @(text) shell.SetVehicle(text), 'SetTitle', @(text) shell.SetTitle(text));
 mainGrid = uigridlayout(contentPanel, [2 1], 'RowHeight', {72, '1x'}, 'Padding', [6 6 6 6], 'RowSpacing', 6, ...
     'BackgroundColor', [1 1 1]);
 
@@ -295,9 +316,10 @@ mainGrid = uigridlayout(contentPanel, [2 1], 'RowHeight', {72, '1x'}, 'Padding',
 % always means the next question (Sean, 2026-11-25 12:16; rule G41)
 topBar = uigridlayout(mainGrid, [2 5], 'ColumnWidth', {90, 112, 112, 130, '1x'}, 'RowHeight', {33, 33}, ...
     'Padding', [0 0 0 0], 'ColumnSpacing', 6, 'RowSpacing', 6, 'BackgroundColor', [1 1 1]);
-menuButton = uibutton(topBar, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'Tag', 'vvMenu');
+menuButton = uibutton(topBar, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'Tag', 'vvMenu', 'Visible', 'off');
 menuButton.Layout.Row = [1 2];
 menuButton.Layout.Column = 1;
+topBar.ColumnWidth{1} = 0;   % (the panels open from the frame's rail)
 previousVehicleButton = uibutton(topBar, 'Text', '', 'Tag', 'vvPreviousVehicle', ...
     'Icon', fcn_CarMesh3D_icons('vehiclePrevious', Height=26, FigNum=-1), 'ButtonPushedFcn', @(~,~) previousVehicle(), ...
     'Tooltip', 'The previous vehicle in the list (this vehicle''s answers are saved)');
@@ -335,15 +357,18 @@ progressLabel.Layout.Column = 5;
 bodyGrid = uigridlayout(mainGrid, [1 2], 'ColumnWidth', {0, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6, ...
     'BackgroundColor', [1 1 1]);
 menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
-pageGrid = uigridlayout(bodyGrid, [4 1], 'RowHeight', {40, '1x', 140, 22}, 'Padding', [0 0 0 0], 'RowSpacing', 4, ...
+pageGrid = uigridlayout(bodyGrid, [4 1], 'RowHeight', {40, '1x', 176, 22}, 'Padding', [0 0 0 0], 'RowSpacing', 4, ...
     'BackgroundColor', [1 1 1]);
 headingLabel = uilabel(pageGrid, 'Text', '', 'FontSize', 22, 'FontWeight', 'bold', 'FontColor', [1 1 1], ...
     'BackgroundColor', [0.15 0.25 0.45], 'Tag', 'vvHeading');
 drawPanel = uipanel(pageGrid, 'BorderType', 'none', 'BackgroundColor', [1 1 1], 'Tag', 'vvDrawPanel', ...
     'AutoResizeChildren', 'off');
-questionGrid = uigridlayout(pageGrid, [4 2], 'RowHeight', {30, 20, '1x', 0}, 'ColumnWidth', {420, '1x'}, ...
+questionGrid = uigridlayout(pageGrid, [4 2], 'RowHeight', {66, 20, '1x', 0}, 'ColumnWidth', {420, '1x'}, ...
     'Padding', [6 4 6 4], 'BackgroundColor', [0.93 0.96 1]);
-questionLabel = uilabel(questionGrid, 'Text', '', 'FontSize', 18, 'FontWeight', 'bold', 'Tag', 'vvQuestion');
+% (room for a question of up to three lines, wrapped: T100, Sean 22:22,
+% the lamps-and-glass question in two parts)
+questionLabel = uilabel(questionGrid, 'Text', '', 'FontSize', 16, 'FontWeight', 'bold', 'WordWrap', 'on', ...
+    'VerticalAlignment', 'top', 'Tag', 'vvQuestion');
 questionLabel.Layout.Row = 1;
 questionLabel.Layout.Column = [1 2];
 % (the second line: guidance, smaller and not bold, from the assessment's
@@ -392,12 +417,40 @@ exampleWindow = [];
 statusLabel = uilabel(pageGrid, 'Text', '', 'FontColor', [0.35 0.35 0.35], 'Tag', 'vvStatus');
 
 % The ☰ Menu: Shared GUI settings, and the list of questions
-reviewMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
-    Exit=@() onClose(), ExitTag='vvExit', FigNum=-1);
-settingsPanel = reviewMenu.AddPanel('Shared GUI settings', [0.94 0.94 0.94]);
+reviewMenu = shell.Menu;
+settingsPanel = shell.AddPanel('Shared GUI settings', char(9881), 'Shared GUI settings');
 sharedSettings = fcn_CarMesh3D_makeSettingsPanel(settingsPanel, Used={'You', 'Review'}, OnChange=@onSharedSetting, ...
     Assessments=options.Assessments, FigNum=-1);
-questionsPanel = reviewMenu.AddPanel('Questions', [0.94 0.97 1]);
+questionsPanel = shell.AddPanel('Questions', char(9776), 'Questions: the list, with each one''s answer');
+flagOneQuestion = isscalar(options.Assessments) || (iscell(options.Assessments) && numel(options.Assessments) == 1);
+if flagOneQuestion
+    % (one question, one gate: nothing to move between; Sean 08:45)
+    previousButton.Visible = 'off';
+    nextButton.Visible = 'off';
+    summaryButton.Visible = 'off';
+end
+% A gate of the main window (opened by it, with one question): no vehicle
+% row or question counts, and an answer is saved only at Submit, which
+% returns to the main window; there is no Summary and no approval here,
+% which belongs to the last step (Sean, T101, 2026-11-28 13:13)
+flagGateMode = flagOneQuestion && strcmp(char(options.Caller), 'main');
+pendingAnswer = '';
+submitButton = [];
+if flagGateMode
+    topBar.Visible = 'off';
+    mainGrid.RowHeight{1} = 0;
+    extrasGrid.Visible = 'off';
+    questionGrid.RowHeight{4} = 40;
+    pageGrid.RowHeight{3} = 176 + 40 + 10;
+    submitGrid = uigridlayout(questionGrid, [1 2], 'ColumnWidth', {150, '1x'}, 'Padding', [0 2 0 2], ...
+        'BackgroundColor', questionGrid.BackgroundColor);
+    submitGrid.Layout.Row = 4;
+    submitGrid.Layout.Column = [1 2];
+    submitButton = uibutton(submitGrid, 'Text', 'Submit', 'FontSize', 15, 'FontWeight', 'bold', 'Tag', 'vvSubmit', ...
+        'Enable', 'off', 'Tooltip', 'Save your answer and go back to the main window', 'ButtonPushedFcn', @(~,~) submitAnswer());
+    uilabel(submitGrid, 'Text', 'Pick Yes or No, then Submit. Closing without Submit leaves the check to do.', ...
+        'FontColor', [0.35 0.35 0.35], 'Tag', 'vvSubmitHint');
+end
 questionsList = uilistbox(uigridlayout(questionsPanel, [1 1], 'Padding', [6 6 6 6]), 'Items', {}, 'Tag', 'vvQuestionsList', ...
     'ValueChangedFcn', @(source,~) showPage(source.Value), ...
     'Tooltip', [char(10003) ' answered   ' char(10007) ' a problem   ? not answered   - skipped   ! error']);
@@ -411,7 +464,7 @@ if ~isempty(options.Start)
         warning('CarMesh3D:unknownStart', 'Start=''%s'' is not a question of this review: opened at the first not answered.', startKey);
     end
 end
-figureHandle.UserData = struct('Show', @testShow, 'Answer', @testAnswer, 'Decide', @testDecide, ...
+figureHandle.UserData = struct('Show', @testShow, 'Answer', @testAnswer, 'Pick', @testPick, 'Submit', @submitAnswer, 'Decide', @testDecide, ...
     'Current', @getCurrent, 'Answers', @getAnswers, 'Summary', @getSummary, 'Pages', @() pages, ...
     'Retry', @testRetry, 'SkipError', @skipError, 'LastError', @getLastError, ...
     'NextVehicle', @nextVehicle, 'PreviousVehicle', @previousVehicle, 'ToggleSummary', @toggleSummary, ...
@@ -471,6 +524,12 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
 
     function index = firstPage()
         % (the first question with no current answer; else the Summary)
+        if flagGateMode
+            % (a gate always opens on its question, answered or not: never
+            % the Summary or an approval; T100, Sean 2026-11-28 14:48)
+            index = 1;
+            return;
+        end
         index = summaryIndex;
         for ith_page = 1:numel(pages)
             if pages(ith_page).On && ~isAnswered(ith_page) && answers.Status(rowOf(ith_page)) ~= "skipped"
@@ -623,24 +682,38 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
         commentArea.Value = char(answers.Comment(row));
         showExtras(index);
         refreshStatus(index);
+        if flagGateMode
+            % (a gate asked again: the earlier answer is shown, and Submit
+            % keeps it; picking the other answer changes it)
+            pendingAnswer = selected;
+            submitButton.Enable = matlab.lang.OnOffSwitchState(~isempty(selected));
+            if ~isempty(selected)
+                statusLabel.Text = sprintf('Your earlier answer: %s. Submit keeps it; or pick the other answer, then Submit.', selected);
+            end
+        end
     end
 
     %% The score and the examples (an assessment that asks for them)
     function hideExtras()
         questionGrid.RowHeight{4} = 0;
-        pageGrid.RowHeight{3} = 140;
+        pageGrid.RowHeight{3} = 176;
         extrasGrid.Visible = 'off';
+        if flagGateMode
+            % (a gate: the fourth row holds Submit)
+            questionGrid.RowHeight{4} = 40;
+            pageGrid.RowHeight{3} = 176 + 40 + 10;
+        end
     end
 
     function showExtras(index)
         page = pages(index);
-        if isempty(page.Score) && ~page.Examples
+        if flagGateMode || (isempty(page.Score) && ~page.Examples)
             return;
         end
         questionGrid.RowHeight{4} = 30;
         % (the question band grows by the extras row, so the answers keep
         % their room: T83 BUG, Accept and Reject were cut off at the bottom)
-        pageGrid.RowHeight{3} = 140 + 30 + 10;
+        pageGrid.RowHeight{3} = 176 + 30 + 10;
         extrasGrid.Visible = 'on';
         flagScore = ~isempty(page.Score);
         scoreLabel.Visible = matlab.lang.OnOffSwitchState(flagScore);
@@ -881,7 +954,22 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
         if flagShowing || isempty(event.NewValue.UserData)
             return;
         end
+        if flagGateMode
+            % (a gate: the answer waits for Submit)
+            pendingAnswer = event.NewValue.UserData;
+            submitButton.Enable = 'on';
+            statusLabel.Text = sprintf('You picked %s. Submit saves it and goes back to the main window.', pendingAnswer);
+            return;
+        end
         recordAnswer(event.NewValue.UserData);
+    end
+
+    function submitAnswer()
+        % (a gate: the picked answer saved, then back to the main window)
+        if isempty(pendingAnswer)
+            return;
+        end
+        recordAnswer(pendingAnswer);
     end
 
     function recordAnswer(answerText)
@@ -900,6 +988,11 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
         answers.Fingerprint(row) = currentFingerprints(index);
         answers.Status(row) = "answered";
         saveAnswers();
+        if flagGateMode
+            % (a gate: saved; no Summary, no approval; back to the main window)
+            onClose();
+            return;
+        end
         % (where to go now: Shared GUI settings, Review)
         if answers.Problem(row) && fcn_INTERNAL_pref('ReviewStopAtNo', true)
             % (the questions after it, not answered yet, are recorded as not
@@ -1086,8 +1179,8 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
         questionsList.Value = currentPage;
     end
 
-    function setMenuWidth(width)
-        bodyGrid.ColumnWidth{1} = width;
+    function setMenuWidth(~)
+        % (the frame sizes the panel column itself)
     end
 
     function onSharedSetting(name, value)
@@ -1115,10 +1208,19 @@ loading.Close();   % (built: closed here, since the nested functions keep onClea
     end
 
     function testAnswer(answerText, commentText)
+        % (as a person answers: in a gate, the pick and then Submit)
         if nargin >= 2
             commentArea.Value = commentText;
         end
         recordAnswer(char(answerText));
+    end
+
+    function testPick(answerText)
+        % (a gate: the answer picked, not yet submitted)
+        button = findall(answerGroup, 'Tag', ['vvAnswer_' char(answerText)]);
+        flagShowing = false;
+        answerGroup.SelectedObject = button;
+        onAnswerPicked(struct('NewValue', button));
     end
 
     function testDecide(decision, commentText)
@@ -1475,3 +1577,13 @@ if ispref('CarMesh3D', name)
     value = getpref('CarMesh3D', name);
 end
 end % Ends fcn_INTERNAL_pref
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D';
+else
+    tooltip = 'Close this window';
+end
+end % Ends fcn_INTERNAL_exitTooltip

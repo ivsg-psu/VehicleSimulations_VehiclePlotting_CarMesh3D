@@ -114,6 +114,23 @@ if flagPhotos
 end
 viewer2.Close();
 
+%% TEST case: Show photos alongside the mesh? Off gives the model the photo's room (Sean 2026-11-28 23:49)
+fprintf(1,'TEST case: photos off\n');
+[~, photoViewer] = fcn_CarMesh3D_viewLabels(meshFile, Outline=vehicleFiles.OutlineFile, FlagVisible=false);
+drawnow;
+assert(photoViewer.FlagShowPhotos(), 'photos start on');
+widthBefore = photoViewer.Axes.InnerPosition(3);
+offButton = findall(photoViewer.Figure, 'Tag', 'showPhotos');
+offRadio = findobj(offButton, 'Text', 'Off');
+offButton.SelectedObject = offRadio;
+offButton.SelectionChangedFcn(offButton, struct('NewValue', offRadio));
+drawnow;
+assert(~photoViewer.FlagShowPhotos(), 'the Off button turns the photos off');
+assert(photoViewer.Axes.InnerPosition(3) >= widthBefore, 'the model keeps or gains the room');
+photoViewer.SetFlagShowPhotos(true);
+assert(photoViewer.FlagShowPhotos());
+delete(photoViewer.Figure);
+
 %% TEST case: The view call, run, opens the same view
 fprintf(1,'TEST case: the view call opens the same view\n');
 callText = fcn_INTERNAL_callOf(expected);
@@ -346,10 +363,14 @@ fcn_INTERNAL_clearPhotoPrefs();   % (the photo options at their defaults for thi
 [~, viewer] = fcn_CarMesh3D_viewLabels(meshFile, FlagVisible=false, FlagWait=false);
 % (the top bar: the menu; Exit is the menu's last line, Q62 (A), Sean
 % 2026-11-25 14:31; no old tool row or label list in sight)
-assert(~isempty(findall(viewer.Figure, 'Type', 'uibutton', 'Tag', 'viewerMenu')), 'The Menu button');
-exitItem = findall(viewer.Figure, 'Type', 'uibutton', 'Tag', 'viewerExit');
-assert(isscalar(exitItem) && strcmp(strtrim(exitItem.Text), 'Exit'), 'Exit, in the menu''s list');
-assert(strcmp(ancestor(exitItem, 'uipanel').Tag, 'viewerMenuList'), 'Exit is in the menu''s list, not the top bar');
+% (the frame's side rail: one icon per panel, and the close button last;
+% Sean 2026-11-28 09:20)
+for railTag = {'rail_OverallDisplay', 'rail_LabelsToDisplay', 'rail_LampsToDisplay', 'rail_SharedGUIsettings', 'rail_Resetview'}
+    assert(isscalar(findall(viewer.Figure, 'Type', 'uibutton', 'Tag', railTag{1})), 'The rail''s %s', railTag{1});
+end
+exitItem = findall(viewer.Figure, 'Type', 'uibutton', 'Tag', 'shellExit');
+assert(isscalar(exitItem) && strcmp(ancestor(exitItem, 'uipanel').Tag, 'shellRail'), 'Close, last on the rail');
+assert(startsWith(viewer.Figure.Name, ['Labels ' char(8212) ' ']), 'The title: Labels, then the vehicle');
 assert(isempty(findall(viewer.Figure, 'Type', 'uibuttongroup', 'Title', 'Labels')), 'No old label list');
 % (it opens at Overall Display; each panel opens alone; two at once, the
 % second under the first (the shared menu, fcn_CarMesh3D_makePanelMenu))
@@ -454,8 +475,8 @@ if isscalar(nightRow)
     assert(isequal(nightRow.SelectedObject.UserData, false), 'Nighttime view? follows back');
 end
 % (at the top right, in the bar with the Menu: T86, Sean 2026-11-26)
-menuButtonNow = findall(viewer.Figure, 'Type', 'uibutton', 'Tag', 'viewerMenu');
-assert(dayNightButton.Parent == menuButtonNow.Parent, 'The sun/moon button is in the top bar, with the Menu');
+statusNow = findall(viewer.Figure, 'Tag', 'viewerStatus');
+assert(dayNightButton.Parent == statusNow.Parent, 'The sun/moon button is in the top bar, with the status');
 assert(dayNightButton.Layout.Column == numel(dayNightButton.Parent.ColumnWidth), 'The sun/moon button is at the bar''s right end');
 % (beside it, Mesh and Grid: pressed while on, and following the settings
 % however they change; Sean 10:41)
@@ -541,22 +562,16 @@ expected = {{'Labels To Display'}, {'Labels To Display', 'Lamps To Display'}, {'
     {'Shared GUI settings'}, {'Shared GUI settings', 'Overall Display'}};
 picks = {'Labels To Display', 'Lamps To Display', 'Shared GUI settings', 'Labels To Display', 'Overall Display'};
 for ith_pick = 1:numel(picks)
-    state = viewer.Press('viewerMenu');
-    assert(state.OnScreen.viewerMenuList, 'The menu''s list opens');
-    state = viewer.Press(['menu_' strrep(picks{ith_pick}, ' ', '')]);
-    assert(~state.OnScreen.viewerMenuList, 'The menu''s list closes when a panel is picked');
+    viewer.Press(['rail_' strrep(picks{ith_pick}, ' ', '')]);
     assert(isequal(viewer.OpenNames(), expected{ith_pick}), 'After picking %s: %s', picks{ith_pick}, strjoin(viewer.OpenNames(), ', '));
     message = fcn_INTERNAL_invariants(viewer);
     assert(isempty(message), message);
 end
 % (every open panel picked again: the column closes; picked again, it opens)
-viewer.Press('viewerMenu');
-viewer.Press('menu_SharedGUIsettings');
-viewer.Press('viewerMenu');
-viewer.Press('menu_OverallDisplay');
+viewer.Press('rail_SharedGUIsettings');
+viewer.Press('rail_OverallDisplay');
 assert(isempty(viewer.Panel()), 'The open panels picked again close');
-viewer.Press('viewerMenu');
-viewer.Press('menu_OverallDisplay');
+viewer.Press('rail_OverallDisplay');
 assert(strcmp(viewer.Panel(), 'Overall Display'));
 try
     viewer.OpenPanel('No Such Panel');
@@ -722,7 +737,7 @@ message = fcn_INTERNAL_invariants(viewer);
 assert(isempty(message), message);
 
 % (resizing keeps the whole vehicle in view, and keeps a zoom: T33)
-for windowSize = {[1500 860], [800 500], [640 400], [1600 1000], [1100 700]}
+for windowSize = {[1500 860], [846 500], [686 400], [1600 1000], [1100 700]}
     viewer.Resize(windowSize{1});
     viewer.Settle();
     viewer.Press('overallResetView');
@@ -812,7 +827,7 @@ viewer.Close();
 if ~isempty(getenv('CARMESH3D_TEST_VISIBLE'))
     [~, viewer] = fcn_CarMesh3D_viewLabels(testFiles.MeshFile, Outline=testFiles.OutlineFile, FlagVisible=true, FlagWait=false);
     cleanupWindow = onCleanup(@() fcn_INTERNAL_closeViewer(viewer));
-    for windowSize = {[1500 860], [800 500], [640 400], [1600 1000]}
+    for windowSize = {[1500 860], [846 500], [686 400], [1600 1000]}
         viewer.Resize(windowSize{1});
         pause(0.5);
         for panelName = {'Overall Display', 'Labels To Display', 'Lamps To Display', 'Shared GUI settings'}
@@ -1013,10 +1028,10 @@ for ith_panel = 1:numel(panelNames)
     if values.(matlab.lang.makeValidName(panelTitles{ith_panel}))
         openNow{end+1} = panelTitles{ith_panel}; %#ok<AGROW>
     end
-    menuButton = findall(viewer.Figure, 'Tag', ['menu_' panelNames{ith_panel}]);
-    menuText = char(menuButton.Text);
-    if startsWith(menuText, char(10003)) ~= any(strcmp(openSaid, panelTitles{ith_panel}))
-        problems{end+1} = sprintf('the menu''s mark on %s is wrong', panelTitles{ith_panel}); %#ok<AGROW>
+    railButton = findall(viewer.Figure, 'Tag', ['rail_' panelNames{ith_panel}]);
+    railColor = findall(viewer.Figure, 'Tag', 'shellRail').BackgroundColor;
+    if ~isequal(railButton.BackgroundColor, railColor) ~= any(strcmp(openSaid, panelTitles{ith_panel}))
+        problems{end+1} = sprintf('the rail''s mark on %s is wrong', panelTitles{ith_panel}); %#ok<AGROW>
     end
 end
 if numel(openSaid) > 2 || ~isempty(setxor(openNow, openSaid)) || (isempty(openSaid) ~= isempty(viewer.Panel())) || ...
@@ -1097,7 +1112,9 @@ kinds = viewer.LabelKinds();
 isOpen = @(name) any(strcmp(viewer.OpenNames(), name));
 isDay = @() ~viewer.FlagNight();
 hasPhotos = @() viewer.PhotoCount() > 0;
-sizes = {[1500 860], [800 500], [640 400], [1600 1000], [1100 700]};
+% (the small sizes are 46 px wider than before 2026-11-28: the frame's side
+% rail takes 46 px, and these sizes are about the room the view has)
+sizes = {[1500 860], [846 500], [686 400], [1600 1000], [1100 700]};
 actionList = {
     'colors labels',      @() viewer.SetState('overallColors', 'labels'),        @() isOpen('Overall Display') && isDay(), 1
     'colors vehicle',     @() viewer.SetState('overallColors', 'vehicle'),       @() isOpen('Overall Display') && isDay(), 1
@@ -1120,9 +1137,8 @@ actionList = {
     'tail lights',        @() viewer.SetState('lamp_Tail', pick({'off', 'on', 'brake'})), @() isOpen('Lamps To Display'), 1
     'start view',         @() viewer.SetState(pick({'startViewDial', 'startViewDown'}), round(80*rand(randomStream))), @() isOpen('Shared GUI settings'), 1
     'reset settings',     @() viewer.Press('settingsResetView'),                 @() isOpen('Shared GUI settings'), 0.5
-    'menu',               @() viewer.Press('viewerMenu'),                        [], 2
-    'menu pick',          @() viewer.Press(pick({'menu_OverallDisplay', 'menu_LabelsToDisplay', 'menu_LampsToDisplay', 'menu_SharedGUIsettings'})), ...
-                                                                                 @() fcn_INTERNAL_onScreen(viewer, 'viewerMenuList'), 3
+    'rail pick',          @() viewer.Press(pick({'rail_OverallDisplay', 'rail_LabelsToDisplay', 'rail_LampsToDisplay', 'rail_SharedGUIsettings'})), ...
+                                                                                 [], 3
     'one label alone',    @() viewer.ShowLabel(pick([{'all'}, kinds.Keys])),     [], 1
     'mouse turn',         @() viewer.MouseDrag('left', [], fcn_INTERNAL_axesCenter(viewer) + 120*(rand(randomStream,1,2) - 0.5), 4), [], 2
     'mouse pan',          @() viewer.MouseDrag('right', [], fcn_INTERNAL_axesCenter(viewer) + 60*(rand(randomStream,1,2) - 0.5), 2), [], 1
@@ -1191,8 +1207,5 @@ end % Ends fcn_INTERNAL_closeViewer
 function fcn_INTERNAL_exitByMenu(viewer)
 % Exit as a user does it: open the ☰ Menu's list if it is closed, then
 % press Exit, its last line (Q62 (A))
-if ~strcmp(findall(viewer.Figure, 'Tag', 'viewerMenuList').Visible, 'on')
-    viewer.Press('viewerMenu');
-end
-viewer.Press('viewerExit');
+viewer.Press('shellExit');
 end % Ends fcn_INTERNAL_exitByMenu

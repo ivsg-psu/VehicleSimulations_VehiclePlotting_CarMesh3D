@@ -476,6 +476,11 @@ function [viewSettings, viewer] = fcn_CarMesh3D_viewLabels(meshInput, options)
 %   % * It is closed once the window is built, whether or not the
 %   %   % function waits (it stayed open: T95 BUG, Sean 02:39)
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_viewLabels
+%   % * The shared window frame: panels from the side rail (two at once, as
+%   %   % before), Reset view and Copy view call on the rail; Caller option
+
 % TO-DO:
 %
 % 2026_11_22 by Sean Brennan, sbrennan@psu.edu
@@ -511,6 +516,7 @@ arguments
     options.OnNight = []        % Called with true/false when day and night switch (a host's panels)
     options.QuickBar = []       % A host's top bar (a grid) whose last three columns take the Mesh, Grid and sun/moon buttons; [] for the viewer's own
     options.FlagVisible = true      % Build the window hidden (tests)
+    options.Caller = ''            % 'main' when the main window opened it (its close returns there)
     options.FlagClipboard = []      % Copy view call to the clipboard; [] for "when shown"
     options.FlagCheckStale = []     % Warn when a vehicle's mesh variable is older than its saved labels
     options.FigNum = []         % Not used (a window); -1 for fast mode
@@ -719,6 +725,9 @@ photoAspect = 4/3;
 % (the photo options, remembered from Overall Display: Show ground?'s
 % neighbors, one place for each setting, the shared-panels design file)
 photoHeight = double(fcn_INTERNAL_pref('PhotoHeight', 300));
+% (the photos shown beside the mesh, or not: this window only, starting on,
+% never a kept preference; Sean 2026-11-28 23:49, many viewers open at once)
+flagShowPhotos = true;
 if ~isscalar(photoHeight) || ~any(photoHeight == [220 300 420])
     photoHeight = 300;
 end
@@ -765,6 +774,7 @@ panelHandles = gobjects(0);
 panelMenu = [];      % (the shared ☰ Menu, fcn_CarMesh3D_makePanelMenu)
 sharedSettings = []; % (the shared settings panel, fcn_CarMesh3D_makeSettingsPanel)
 bodyGrid = [];
+shell = [];          % (the shared frame, in its own window: fcn_CarMesh3D_windowShell)
 statusLabel = [];
 flagDialDragging = false;
 flagSyncingView = false;
@@ -788,44 +798,33 @@ if isempty(flagWait)
     flagWait = false;   % (Q68 (A): never wait unless asked)
 end
 if flagOwnWindow
-    visibleText = 'on';
-    if ~options.FlagVisible
-        visibleText = 'off';
-    end
-    figureHandle = uifigure('Name', sprintf('fcn_CarMesh3D_viewLabels: %s', vehicleName), 'Position', [60 60 1500 860], ...
-        'Visible', visibleText);
-    % (the title bar: this function's name and version; the rest under it)
-    contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_viewLabels', Subtitle=vehicleName, FigNum=-1);
-    % (the painter's layout, Q33 (A), Sean 2026-11-24 02:41; the design
-    % file's section 5: a top bar (the menu, Exit, the status), the open
-    % panel at the left beside the model, the model, the photo dial, and
-    % the photo with its options at the right)
+    % (the frame every CarMesh3D window shares: the side rail, coloured as a
+    % viewer, opening the panels; the title "Labels — vehicle"; Sean
+    % 2026-11-28 09:20. Two panels may be open at once, as before.)
+    shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_viewLabels', Role='viewer', Vehicle=vehicleName, ...
+        Position=[60 60 1500 860], FlagVisible=options.FlagVisible, MaxOpen=2, PanelWidth=320, ...
+        Exit=@() closeViewer(), ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), ...
+        OnPanelsChange=@(~) onPanelsChanged(), FigNum=-1);
+    figureHandle = shell.Figure;
+    contentPanel = shell.Content;
+    % (the content: a top bar (the status; Mesh, Grid and the sun/moon at
+    % the top right, Sean T86), then the model, the photo dial, the photo)
     rootGrid = uigridlayout(contentPanel, [2 1], 'RowHeight', {36, '1x'}, 'Padding', [6 4 6 4], 'RowSpacing', 3);
-    topGrid = uigridlayout(rootGrid, [1 5], 'ColumnWidth', {90, '1x', 70, 70, 44}, 'Padding', [0 2 0 2], 'ColumnSpacing', 6);   % (the last three: Mesh, Grid, sun/moon)
-    menuButton = uibutton(topGrid, 'Text', [char(9776) ' Menu'], 'FontWeight', 'bold', 'FontSize', 13, 'Tag', 'viewerMenu', ...
-        'Tooltip', 'Open a panel at the left (up to two at once; pick an open one again to close it)');
-    % (Exit is the ☰ Menu's last line: Q62 (A), Sean 2026-11-25 14:31)
+    topGrid = uigridlayout(rootGrid, [1 4], 'ColumnWidth', {'1x', 70, 70, 44}, 'Padding', [0 2 0 2], 'ColumnSpacing', 6);   % (the last three: Mesh, Grid, sun/moon)
     statusLabel = uilabel(topGrid, 'Text', '', 'Interpreter', 'html', 'FontSize', 11, 'Tag', 'viewerStatus');
-    bodyGrid = uigridlayout(rootGrid, [1 2], 'ColumnWidth', {320, '1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
-    % (the ☰ Menu and the panels it opens, up to two at once: the shared
-    % menu, fcn_CarMesh3D_makePanelMenu, as in every CarMesh3D GUI, rule G1)
-    menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
-    menuColumn.Layout.Row = 1;
-    menuColumn.Layout.Column = 1;
-    panelMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
-        OnChange=@(~) onPanelsChanged(), Exit=@() closeViewer(), ExitTag='viewerExit', FigNum=-1);
-    blueBand = [0.93 0.95 1];     % (viewing work, as in the painter)
-    grayBand = [0.94 0.94 0.94];  % (settings)
-    panelColors = {blueBand, blueBand, blueBand, grayBand};
+    bodyGrid = uigridlayout(rootGrid, [1 1], 'ColumnWidth', {'1x'}, 'Padding', [0 0 0 0], 'ColumnSpacing', 6);
+    panelMenu = shell.Menu;
+    panelIcons = {char(9680), char(9636), fcn_CarMesh3D_icons('headlamp', FlagFile=true, Height=22, FigNum=-1), char(9881)};
     panelHandles = gobjects(1, numel(panelNames));
     for ith_panel = 1:numel(panelNames)
-        panelHandles(ith_panel) = panelMenu.AddPanel(panelNames{ith_panel}, panelColors{ith_panel});
+        panelHandles(ith_panel) = shell.AddPanel(panelNames{ith_panel}, panelIcons{ith_panel}, panelNames{ith_panel});
     end
-    menuParts = panelMenu.Parts();
-    menuParts.List.Tag = 'viewerMenuList';   % (its name in this window's tests)
+    shell.AddButton('Reset view', char(8634), @() resetView(), 'bottom', 'Reset view: back to the starting view');
+    shell.AddButton('Copy view call', char(10064), @() copyViewCall(), 'bottom', ...
+        'Copy view call: put the MATLAB call that opens exactly this view on the clipboard');
     parent = uipanel(bodyGrid, 'BorderType', 'none');
     parent.Layout.Row = 1;
-    parent.Layout.Column = 2;
+    parent.Layout.Column = 1;
 else
     parent = options.Parent;
     figureHandle = ancestor(parent, 'figure');
@@ -1036,8 +1035,7 @@ if ~isempty(listParent)
 end
 if flagOwnWindow
     set(figureHandle, 'WindowButtonDownFcn', @(~,~) onOwnDown(), 'WindowButtonMotionFcn', @(~,~) onOwnMove(), ...
-        'WindowButtonUpFcn', @(~,~) onOwnUp(), 'WindowScrollWheelFcn', @onOwnScroll, ...
-        'CloseRequestFcn', @(~,~) closeViewer());
+        'WindowButtonUpFcn', @(~,~) onOwnUp(), 'WindowScrollWheelFcn', @onOwnScroll);
 end
 
 % The view to open at, and the view timer (rotating the model sends no
@@ -1073,6 +1071,7 @@ viewer = struct('Figure', figureHandle, 'Axes', axesHandle, 'Patch', meshPatch, 
     'SetTurnPhotoWithModel', @setTurnPhotoWithModel, 'TurnPhotoWithModel', @getTurnPhotoWithModel, ...
     'SetPhotoHeight', @setPhotoHeight, 'PhotoHeight', @getPhotoHeight, 'SetPhotoFolder', @setPhotoFolder, ...
     'PhotoFolder', @getPhotoFolder, 'PlacePhoto', @placePhoto, ...
+    'SetFlagShowPhotos', @setFlagShowPhotos, 'FlagShowPhotos', @getFlagShowPhotos, ...
     'LabelColor', @getLabelColor, 'SetFlagGround', @setFlagGround, 'FlagGround', @getFlagGround, 'CameraInfo', @getCameraInfo, ...
     'SetStartView', @setStartView, 'StartView', @getStartView, ...
     'OpenPanel', @pickPanel, 'Panel', @getOpenPanel, 'OpenNames', @getOpenNames, 'OpenPanels', @openPanels, ...
@@ -1919,6 +1918,21 @@ end
         drawnow limitrate;
     end
 
+    function flagOut = getFlagShowPhotos()
+        flagOut = flagShowPhotos;
+    end
+
+    function setFlagShowPhotos(flagOn)
+        % The photos beside the mesh, or not (this window only)
+        flagShowPhotos = logical(flagOn);
+        if fitPhotoToWindow()
+            drawnow;
+            placePhoto();
+        end
+        onModelViewChanged();
+        markPhotoOptions();
+    end
+
     function setPhotoHeight(newHeight)
         % The photo this tall (and as wide as its shape needs); the dial
         % kept level with its middle
@@ -1944,12 +1958,20 @@ end
             return;
         end
         layoutBox = layout.Position;
+        % (in its own window, the room is worked out from the window itself:
+        % its width less the frame's rail and panel column and the
+        % padding. In a hidden window the grid's own Position can lag a
+        % resize, and a photo sized to the old room left the model no
+        % width; found by the random walks, 2026-11-28)
+        if isstruct(shell) && isfield(shell, 'ContentWidth')
+            layoutBox(3) = min(layoutBox(3), shell.ContentWidth() - 12);
+        end
         if layoutBox(3) < 50 || layoutBox(4) < 50
             return;   % (not laid out yet: fitted at the next check)
         end
         shownHeight = min([photoHeight, layoutBox(4), (layoutBox(3) - dialWidth - 2*layout.ColumnSpacing - 220)/photoAspect]);
-        if shownHeight < 120
-            % (no room: the photo and the dial left out)
+        if shownHeight < 120 || ~flagShowPhotos
+            % (no room, or switched off: the photo and the dial left out)
             newWidths = {'1x', 0, 0};
             shownHeight = max(0, min(120, layoutBox(4) - 1));
         else
@@ -2155,7 +2177,7 @@ end
         else
             buildNight();
         end
-        nightHint = ['<b>Nighttime view:</b> switch the lamps in Lamps To Display (' char(9776) ' Menu); set a label''s ' ...
+        nightHint = ['<b>Nighttime view:</b> switch the lamps in Lamps To Display (its icon on the rail at the left); set a label''s ' ...
             'Shown? to No to take it away (the glass over a lamp, say).'];
         if ~isempty(options.HiddenFaces)
             nightHint = [nightHint ' Paint by day: turn the nighttime view off.'];   % (inside the painter)
@@ -2638,7 +2660,7 @@ end
     function setMenuWidth(width)
         % (the ☰ Menu's column: its width when something is shown in it,
         % none when nothing is)
-        if ~isempty(bodyGrid) && isvalid(bodyGrid)
+        if ~isempty(bodyGrid) && isvalid(bodyGrid) && numel(bodyGrid.ColumnWidth) > 1   % (its own window: the frame sizes the panels)
             bodyGrid.ColumnWidth{1} = width;
         end
     end
@@ -2651,6 +2673,15 @@ end
         end
         markSettings();
         placePhoto();
+        % (the frame's panels push the view: its width changed now, so the
+        % zoom is kept against the width it had, at once, not at the view
+        % timer's next tick; a resize in between kept it against the old
+        % width and cut the vehicle off, found by the random walks,
+        % 2026-11-28)
+        if flagBuilt && isstruct(shell) && ~isempty(modelHolder) && isvalid(modelHolder)
+            fcn_INTERNAL_waitForLayout(figureHandle, modelHolder);
+            onModelViewChanged();
+        end
     end
 
     function pickPanel(name)
@@ -2884,6 +2915,9 @@ end
         % The window made this size ([width height] in pixels), then the
         % view checked at once (as the view timer would, within 0.25 s)
         figureHandle.Position(3:4) = sizeIn;
+        if isstruct(shell) && isfield(shell, 'Relayout')
+            shell.Relayout();   % (the frame's panel column fitted again: a hidden window may not report its resize)
+        end
         settle();
     end
 
@@ -3640,3 +3674,13 @@ if ~isempty(outline.Lights)
     end
 end
 end % Ends fcn_INTERNAL_outlineElements
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D';
+else
+    tooltip = 'Close this window';
+end
+end % Ends fcn_INTERNAL_exitTooltip

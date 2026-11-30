@@ -389,7 +389,7 @@ delete(reportFile);
     Assessments=testAssessments);
 assert(isempty(findall(figureHandle, 'Tag', 'vvClose')), 'No Close button in the top bar (Q62 (A))');
 exitItem = findall(figureHandle, 'Tag', 'vvExit');
-assert(isscalar(exitItem) && contains(exitItem.Text, 'Exit'));
+assert(isscalar(exitItem) && strcmp(ancestor(exitItem, 'uipanel').Tag, 'shellRail'), 'Close, last on the rail');
 exitItem.ButtonPushedFcn(exitItem, []);
 assert(~isvalid(figureHandle), 'Exit closes the window');
 assert(isfile(reportFile));

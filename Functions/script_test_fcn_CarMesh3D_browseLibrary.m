@@ -689,6 +689,34 @@ fcn_INTERNAL_testDemoVehicle();
 %% No timers left running (after the new tests too)
 assert(isempty(timerfindall), 'No timers are left running');
 
+%% TEST case: opened by the main window, it picks one vehicle (Sean 2026-11-28 08:45)
+fprintf(1,'TEST case: child of the main window\n');
+demoForChild = fcn_CarMesh3D_demoVehicle(FlagUsePreference=false, FigNum=-1);
+[~, browser] = fcn_CarMesh3D_browseLibrary(FlagVisible=false, FlagWait=false, Caller='main', Preview=demoForChild);
+doneButton = findall(browser.Figure, 'Tag', 'done');
+demoChildFiles = fcn_CarMesh3D_findVehicleFiles(demoForChild, FigNum=-1);
+assert(strcmp(doneButton.Text, ['Use the ' demoChildFiles.Name]), 'the button names the vehicle it uses (T104): %s', doneButton.Text);
+assert(~any(browser.Table.ColumnEditable), 'no Select boxes to tick in a child of the main window (T104)');
+otherIDs = setdiff({browser.Vehicles.ID}, {demoForChild});
+browser.Preview(otherIDs{1});
+otherFiles = fcn_CarMesh3D_findVehicleFiles(otherIDs{1}, FigNum=-1);
+assert(strcmp(doneButton.Text, ['Use the ' otherFiles.Name]), 'the button follows the vehicle shown');
+browser.Preview(demoForChild);
+for hiddenTag = {'selectAllShown', 'clearSelection', 'copyNames', 'previewSelect', 'view', 'editLabels', 'review', 'useAsDemo', 'useRepoDemo'}
+    control = findall(browser.Figure, 'Tag', hiddenTag{1});
+    assert(isempty(control) || ~strcmp(control.Visible, 'on') || ~strcmp(control.Parent.Visible, 'on'), ...
+        'a child of the main window hides %s', hiddenTag{1});
+end
+exitButton = findall(browser.Figure, 'Tag', 'shellExit');
+assert(strcmp(exitButton.Tooltip, 'Close and return to CarMesh3D (keeps the vehicle you have)'));
+assert(strcmp(browser.Previewed(), demoForChild), 'it lands on the main window''s vehicle');
+browser.UseThisVehicle();
+assert(isequal(browser.Returned(), {demoForChild}) && ~isvalid(browser.Figure), 'Use this vehicle returns the one shown');
+[~, browser] = fcn_CarMesh3D_browseLibrary(FlagVisible=false, FlagWait=false, Caller='main', Preview=demoForChild);
+browser.Cancel();
+assert(isempty(browser.Returned()) && ~isvalid(browser.Figure), 'closing without a pick returns nothing');
+assert(isempty(findall(groot, 'Type', 'figure', 'Visible', 'on')), 'a hidden test left a window shown');
+
 %% Errors
 try
     fcn_CarMesh3D_browseLibrary(SortBy='color', FlagVisible=false);

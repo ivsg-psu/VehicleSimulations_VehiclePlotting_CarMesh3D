@@ -421,6 +421,12 @@ function [editedMesh, labelEdits, painter] = fcn_CarMesh3D_paintLabels(vehicleIn
 %   %   % fcn_CarMesh3D_meshPickTools (step 1D); the painter's behavior is
 %   %   % unchanged
 
+% 2026_11_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_paintLabels
+%   % * The shared window frame: panels from the side rail (two pinned), Undo,
+%   %   % Save and Revert on the rail; Caller='main': timestamped copies go in
+%   %   % the working copy (Sean 09:46, (A))
+
 % TO-DO:
 %
 % 2026_11_22 by Sean Brennan, sbrennan@psu.edu
@@ -445,6 +451,7 @@ arguments
     options.Who = ''            % Who is painting (for the change log); '' for your initials in Shared GUI settings
     options.Menu = []           % A host window's ☰ Menu (fcn_CarMesh3D_makePanelMenu); [] for a menu of its own
     options.FlagVisible = true      % Build the window hidden (tests)
+    options.Caller = ''             % 'main' when the main window opened it (its close returns there; copies go in the working copy)
     options.OnPaint = []        % Called after each click or stroke that paints
     options.OnChange = []       % Called with the edited mesh when the applied edits change
     options.OnHint = []         % Called with hint text; [] for the painter's own hint line
@@ -569,6 +576,11 @@ if isempty(versionName) && ~isempty(editsFile)
     [~, versionName] = fileparts(editsFile);
 end
 versionFolder = fcn_INTERNAL_versionFolder(options.VersionFolder, editsFile);
+if strcmp(char(options.Caller), 'main') && isempty(options.VersionFolder) && ~isempty(editsFile)
+    % (opened by the main window: the timestamped copies go in the working
+    % copy, so Commit carries them and Discard removes them; Sean 09:46, (A))
+    versionFolder = fullfile(fileparts(editsFile), 'versions');
+end
 if ~isempty(options.PhotoFolder)
     photoFolder = char(options.PhotoFolder);
 end
@@ -687,15 +699,18 @@ if ~flagOwnMenu
 end
 lampEditor = [];        % (the lamp-functions window in its panel: made when first opened)
 lampEditorKey = [];     % (the lamp labels it was made for)
+shell = [];
 if flagOwnWindow
-    visibleText = 'on';
-    if ~options.FlagVisible
-        visibleText = 'off';
-    end
-    figureHandle = uifigure('Name', sprintf('fcn_CarMesh3D_paintLabels: %s', vehicleName), 'Position', [60 60 1500 900], ...
-        'Visible', visibleText);
-    % (the title bar: this function's name and version; the rest under it)
-    contentPanel = fcn_CarMesh3D_addTitleBar(figureHandle, 'fcn_CarMesh3D_paintLabels', Subtitle=vehicleName, FigNum=-1);
+    % (the frame every CarMesh3D window shares: the side rail, coloured as
+    % an editor, opening the panels (two may be pinned) and holding Undo,
+    % Save and Revert; the title "Paint Labels — vehicle"; Sean 2026-11-28
+    % 09:20)
+    shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_paintLabels', Role='editor', Vehicle=vehicleName, ...
+        Position=[60 60 1500 900], FlagVisible=options.FlagVisible, MaxOpen=2, PanelWidth=320, ...
+        Exit=@() painterExit(), ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), ...
+        OnPanelsChange=@(names) onPanelsChanged(names), FigNum=-1);
+    figureHandle = shell.Figure;
+    contentPanel = shell.Content;
     rootGrid = uigridlayout(contentPanel, [1 1], 'Padding', [6 4 6 4]);
     parent = uipanel(rootGrid, 'BorderType', 'none');
 else
@@ -728,6 +743,16 @@ uibutton(topGrid, 'Text', 'Revert to a save...', 'ButtonPushedFcn', @(~,~) askRe
 % (Exit is the ☰ Menu's last line in its own window: Q62 (A), Sean
 % 2026-11-25 14:31; a hosted painter is closed by its host)
 editStatusLabel = uilabel(topGrid, 'Text', '', 'Interpreter', 'html', 'FontSize', 11, 'Tag', 'painterStatus');
+if ~isempty(shell)
+    % (its own window: the menu button, Undo, Save and Revert move to the
+    % rail, as in every editor; the top bar keeps the status and the view
+    % buttons at the right)
+    menuButton.Visible = 'off';
+    delete(findall(topGrid, 'Tag', 'painterUndo'));
+    delete(findall(topGrid, 'Tag', 'painterSave'));
+    delete(findall(topGrid, 'Tag', 'painterRevert'));
+    topGrid.ColumnWidth(1:4) = {0, 0, 0, 0};
+end
 
 % The body: the left column (the ☰ Menu's list, then up to two open
 % panels: the shared menu, fcn_CarMesh3D_makePanelMenu), and the viewer
@@ -736,7 +761,12 @@ bodyGrid = uigridlayout(mainGrid, [1 2], 'ColumnWidth', {320, '1x'}, 'Padding', 
 menuColumn = uipanel(bodyGrid, 'BorderType', 'none');
 menuColumn.Layout.Row = 1;
 menuColumn.Layout.Column = 1;
-if flagOwnMenu
+if ~isempty(shell)
+    panelMenu = shell.Menu;
+    menuParts = panelMenu.Parts();
+    menuParts.List.Tag = 'painterMenuList';   % (its name in the painter's tests)
+    bodyGrid.ColumnWidth{1} = 0;   % (the frame's column holds the panels)
+elseif flagOwnMenu
     panelMenu = fcn_CarMesh3D_makePanelMenu(menuButton, menuColumn, Resize=@(width) setMenuWidth(width), ...
         OnChange=@(names) onPanelsChanged(names), Exit=fcn_INTERNAL_exitIf(flagOwnWindow, @() closePainter()), ...
         ExitTag='painterExit', FigNum=-1);
@@ -747,8 +777,28 @@ else
     bodyGrid.ColumnWidth{1} = 0;   % (the host's column holds the panels)
 end
 panelHandles = gobjects(1, numel(panelNames));
+panelIcons = {char(9680), char(9636), fcn_CarMesh3D_icons('headlamp', FlagFile=true, Height=22, FigNum=-1), char(9998), char(8644), char(9881)};
 for ith_panel = 1:numel(panelNames)
-    panelHandles(ith_panel) = panelMenu.AddPanel(panelNames{ith_panel}, panelColors{ith_panel});
+    if ~isempty(shell)
+        panelHandles(ith_panel) = shell.AddPanel(panelNames{ith_panel}, panelIcons{ith_panel}, panelNames{ith_panel});
+        panelHandles(ith_panel).BackgroundColor = panelColors{ith_panel};
+    else
+        panelHandles(ith_panel) = panelMenu.AddPanel(panelNames{ith_panel}, panelColors{ith_panel});
+    end
+end
+if ~isempty(shell)
+    railButton = shell.AddButton('Undo', char(8630), @() undoEdit(), 'top', ...
+        'Undo: take back the last selection step (click or stroke) or the last Apply (press again to go further back, newest first). Ctrl+Z.');
+    railButton.Tag = 'painterUndo';
+    railButton = shell.AddButton('Save', char(8681), @() saveEdits(), 'top', ...
+        ['Save the applied labels (the vehicle''s labelEdits file, used by its script); faces still selected take the label picked first. ' ...
+        'The saved mesh becomes the working mesh: relabeled faces take their new label''s look. Ctrl+S.']);
+    railButton.Tag = 'painterSave';
+    railButton = shell.AddButton('Revert to a save', char(8676), @() askRevert('save'), 'top', ...
+        'Revert to a save: pick the last save or one of the timestamped copies from a list (paint since then is taken off)');
+    railButton.Tag = 'painterRevert';
+    railButtons = shell.RailButtons();
+    railButtons(end).Tag = 'painterExit';   % (the close button: the old menu's Exit tag, kept for tests)
 end
 sharedSettings = [];   % (Shared GUI settings, fcn_CarMesh3D_makeSettingsPanel: in its own menu only)
 flagVersions = options.FlagVersions;   % (a timestamped copy at each save)
@@ -809,6 +859,12 @@ end
     HiddenFaces=@hiddenFaces, History=meshHistory, FlagPhotoOptions=false, OnLamps=@markLamps, OnView=@markCamera, OnNight=@markNight, QuickBar=topGrid, FigNum=-1);
 % (the photo options are in Overall Display now: Sean's viewLabels T8, 2026-11-24)
 labelAxes = labelViewer.Axes;
+% (Reset view at the bottom of the rail, as in every window with a 3D view:
+% T98)
+if ~isempty(shell)
+    resetRail = shell.AddButton('Reset view', char(8634), @() labelViewer.ResetView(), 'bottom', 'Reset view: back to the starting view');
+    resetRail.Tag = 'painterResetView';
+end
 labelPatch = labelViewer.Patch;
 labelPatch.UserData = 'reduced';
 % (the painted faces: pending ones filled and outlined in yellow, applied
@@ -823,7 +879,7 @@ appliedPatch = patch(labelAxes, 'Faces', zeros(0,3), 'Vertices', zeros(0,3), 'Fa
 if flagOwnWindow
     set(figureHandle, 'WindowButtonDownFcn', @onOwnDown, 'WindowButtonMotionFcn', @(~,~) MouseMoveOwn(), ...
         'WindowButtonUpFcn', @(~,~) MouseUpOwn(), 'WindowScrollWheelFcn', @onOwnScroll, ...
-        'WindowKeyPressFcn', @onOwnKey, 'CloseRequestFcn', @(~,~) askCloseWhileBuilding());
+        'WindowKeyPressFcn', @onOwnKey);
     labelPatch.ButtonDownFcn = [];
 end
 
@@ -894,7 +950,6 @@ painter = struct('Figure', figureHandle, 'Axes', labelAxes, 'Patch', labelPatch,
 flagBuilding = false;
 if flagOwnWindow && isvalid(figureHandle)
     figureHandle.UserData = painter;
-    figureHandle.CloseRequestFcn = @(~,~) closePainter();
     if flagCloseAsked
         closePainter();   % (closed while it was being built)
     end
@@ -2253,6 +2308,16 @@ end
         stateOut = fcn_CarMesh3D_guiDriver(figureHandle, 'key', key, 'Modifier', modifiers);
     end
 
+    function painterExit()
+        % (the frame's close: while the window is being built, a close is
+        % noted and done once built; after that, the painter's own close)
+        if flagBuilding
+            askCloseWhileBuilding();
+        else
+            closePainter();
+        end
+    end
+
     function askCloseWhileBuilding()
         % (closed while being built: closes once built, else at once)
         if flagBuilding
@@ -2780,3 +2845,13 @@ function metersPerPixel = fcn_INTERNAL_metersPerPixel(axesHandle, point)
 pick = fcn_INTERNAL_pick();
 metersPerPixel = pick.MetersPerPixel(axesHandle, point);
 end % Ends fcn_INTERNAL_metersPerPixel
+
+%% fcn_INTERNAL_exitTooltip
+function tooltip = fcn_INTERNAL_exitTooltip(caller)
+% The close button's words: a window the main window opened returns there
+if strcmp(char(caller), 'main')
+    tooltip = 'Close and return to CarMesh3D';
+else
+    tooltip = 'Close this window';
+end
+end % Ends fcn_INTERNAL_exitTooltip
