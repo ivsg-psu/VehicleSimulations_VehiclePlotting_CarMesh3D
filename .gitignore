@@ -71,3 +71,12 @@ LargeData/
 # never committed; Q110 (A), 2026-11-27; see
 # Documents/Documentation_CarMesh3D_GUIdesign_main.md)
 Working/
+
+# --- Claude_BrennanStarterKit (core) ---
+# Personal Claude notes and settings for this repo (one per computer and person)
+CLAUDE.local.md
+.claude/settings.local.json
+# Office lock files of documents open in Word/PowerPoint/Excel
+# Large data: over 20 MB, never committed (KIT-D006)
+# Permission-prompt log (KIT-D048): commands as typed, kept on this computer
+Documents/Claude/permission_requests.tsv
