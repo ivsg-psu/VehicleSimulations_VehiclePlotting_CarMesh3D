@@ -55,6 +55,7 @@ Sparse, correctly scaled 3D vehicle meshes for plotting and animation in MATLAB:
 - Test a rewrite in the repo (backup first) or from a folder holding only the files under test; check with `which` that the NEW file ran.
 
 ## Related repos
+- Change requests to any repo go to the shared folder `%USERPROFILE%\Desktop\Claude\Requests\<that repo>\`, never into that repo (skill `change-requests`, KIT-D052).   <!-- kit line: update_repo_kit.ps1 keeps it current -->
 - **AnimateCar3D** (path in `CLAUDE.local.md`): builds on CarMesh3D's functions and names. A rename here changes its calls in the same step (naming C6); its tests are in `zzA_suiteList`.
 - **AnswerGUI** (path in `CLAUDE.local.md`): the answer-queue window's future repo (KIT-D007). Read only for now.
 
