@@ -1,5 +1,5 @@
 # Work queue: CarMesh3D   (updated 2026-12-02 01:55)
-Next IDs: Q121 · S001 · W012 · D003 · T115 · B001 · L001 · R001
+Next IDs: Q122 · S001 · W013 · D003 · T115 · B001 · L001 · R001
 <!-- Kit v0.9. Read at session start by the startup hook (first ~120 lines), so keep the important parts near the top and the file under ~150 lines. Claude updates the ID ledger in the same edit that assigns an ID. Moved here 2026-12-02 from the chat session's queue (`Project_CarMesh3D\Documents\Claude\work_queue.md`, 01:5x) when CarMesh3D moved to Claude Code; Q and T numbers continue from Q120 and T114b. -->
 
 ## Now
@@ -8,6 +8,18 @@ Next IDs: Q121 · S001 · W012 · D003 · T115 · B001 · L001 · R001
 
 ## Next
 *Ordered. Format: `W### [P1|P2|P3] Title — done when: … — links: Q/D/B IDs`*
+- W012 [P1] At the next push or merge, correct commit `77fe095`'s message (pushed 12-08 02:11 on `sean/kit-update-2026-12-08` with another repo's work-queue message; it cannot be amended) — done when: the next commit or PR/merge description includes the line "Corrects the message of 77fe095, which should have said:" followed by Sean's text (12-08 02:16):
+  ```
+  Kit repo rules brought up to date (W043)
+
+  - .claude/settings.json: the two KIT-D053 branch rules (no plain
+    git switch -c; claude/ branches made with --no-track), git commit -F
+    allowed, its own Project_CarMesh3D work folder allowed, Accept edits
+    by default.
+  - CLAUDE.md: the kit's change-request line (shared Requests folder).
+  Made by the kit's update_repo_kit.ps1; the repo's own rules and hooks
+  unchanged.
+  ```
 - W001 [P1] The painter's save question into `shell_dev` — done when: when Sean's CarMesh3D windows are closed (ask first), `Project_CarMesh3D\scratch\paintSave_dev\fcn_CarMesh3D_paintLabels.m` and `script_test_fcn_CarMesh3D_paintLabels_saveKeeps.m` are copied into `scratch\shell_dev` (old painter backed up as `.bak_HHMM`), both added to `tools\zz_deploy_shell.m`'s list, and T115 is posted (Revert to start in "Mark lamps and glass", Save, check the question). Tested 11-30 13:22: new test PASS (22 s), shell_dev's painter test PASS (388 s). Runner: `tools\zz_run_paint.m`. — links: Q120, G44
 - W002 [P1] Rework the main window ladder's marks — done when: a green check means the gate passed, not only that a file exists (Build, Name each lamp, Wire, Review rows confuse; T110 picture, 11-30 08:20). Not started.
 - W003 [P2] The "View" window — done when: built as the Labels viewer opened with defaults (photos off, turning bar hidden), same options and icons. — links: Q119 (Sean 11-30 09:06)
@@ -24,6 +36,7 @@ Next IDs: Q121 · S001 · W012 · D003 · T115 · B001 · L001 · R001
 *Only what is still undecided or untested; answered items come off as soon as they are read. A BUG answer closes the test and the fix moves to Next or Bugs.*
 ### Questions
 *Self-contained: files, items, options (recommended first), what each leads to. Full text of every open Q and T: the answer queue (`Project_CarMesh3D\answerQueue\openItems.json`; snapshot `Project_CarMesh3D\Documents\Claude\open_items_snapshot_2026_12_02.json`). None is changed, closed or renumbered without Sean's permission (Sean, 12-02 01:41).*
+- Q121 (12-08 02:14): are Sean's CarMesh3D windows closed, so Claude can start W001 (copy the painter fix into `scratch\shell_dev`)? A yes, start W001; B no, start W005 (docs only, no MATLAB windows touched); C something else first.
 - Q120 (11-30 13:12): did Sean press Revert to start or Revert to a save... in "Mark lamps and glass" before his 10:41 save? A Revert to start, B Revert to a save, C no revert, D not sure.
 - Whether `Utilities\quietFigures\figure.m` (now `scratch\shell_dev\quietFigures\figure.m`) goes into git: the repo's `.gitignore` leaves out `Utilities`.
 - Disconnect Downloads from the chat sessions; T97's error text; the 10C tag.
