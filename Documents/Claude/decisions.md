@@ -21,3 +21,18 @@ Affects: CLAUDE.md, .claude/, Documents/Claude/.
 CarMesh3D moves from the Claude app (chat) to Claude Code, under the kit's rules. All choices A in the kit's move table (`_Kit\docs\carmesh3d_move_to_code_2026-12-02.md`): Q160 keep the 10 MB rule for static files; Q161 the answer queue is posted through `zzPostItem` run with `matlab -batch`; Q162 the git network budget and log are dropped; Q163 MATLAB and GUI lessons go into GUI rules section G; Q164 naming C5-C9 into the naming table; Q165 the `carmesh3d-working-rules` skill becomes a pointer to this repo. Questions wrapping at Q99, pushing to `main` through `zzGit`, and the "(01:23)" label are retired (Sean's choices of 2026-11-27, KIT-D001, D005, D022).  ← Q160-Q165 (kit)
 Why (Sean, 01:08): "I'd like to stop the scope/environment overflow issues seen in that project"; most of its issues were MATLAB not set up right, which the kit's MATLAB rules fix.
 Affects: CLAUDE.md, CLAUDE.local.md, this work queue (W001-W011), W005, the skill. Decisions before 2026-12-02: `Project_CarMesh3D\Documents\Claude\decisions.md` and the claude.ai project's `claude/work_queue.md`; the lasting ones are in the GUI rules (G1-G44) and CLAUDE.md.
+
+## D003 · 2026-12-10 12:5x ET · Sean Brennan
+The main window judges whether the build is current from a fingerprint of its inputs, not from file times: each build saves a small record of what its inputs held (labels, face flips, script), and the mesh is out of date only when that record no longer matches; the painter and Turn Faces Outward stop rewriting files whose content has not changed.  ← Q126 A
+Why (Sean, 12:49): "it looked like the mesh rebuilt each time after verification, even when there were no changes to the mesh since the last time it was built."
+Affects: W013, `fcn_CarMesh3D_main`, `fcn_CarMesh3D_paintLabels`, `fcn_CarMesh3D_fixFaceDirections`.
+
+## D004 · 2026-12-10 12:5x ET · Sean Brennan
+A gate whose check is not built yet (match specs, every lamp has a kind, every lamp wired, sign off) passes when the step above it is done (the build, the lamp kinds, the lamp functions saved, the review approved); its tooltip says the pass is implied.  ← Q127 A
+Why (Sean, 12:49): leaving them unlit "implies that the user needs to go back rather than progress"; the placeholders themselves stay.
+Affects: W014, `fcn_CarMesh3D_main` (refresh, the progress bar).
+
+## D005 · 2026-12-10 12:5x ET · Sean Brennan
+The 2009 Honda Fit as committed from the main window on 2026-12-08 goes into git now (claude branch, Sean merges), as the vehicle handed to the AnimateCar3D work.  ← Q128 A
+Why (Sean, 12:49): "this model should be good enough for us to pass on to the animated code", before an agent starts the animator work.
+Affects: W015, `Data/BodyStyles/Hatchback/2009_Honda_Fit_Sport/`.
