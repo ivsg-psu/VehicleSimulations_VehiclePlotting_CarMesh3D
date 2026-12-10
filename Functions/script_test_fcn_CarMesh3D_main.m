@@ -11,6 +11,23 @@
 % 2026_11_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_main
 %   % * First write (drafted with Claude)
+%
+% 2026_12_08 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In script_test_fcn_CarMesh3D_main
+%   % * A done action's mark is a gray dot, never a green check; the Help
+%   %   % page names both kinds of mark (W002, Q123 A)
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In script_test_fcn_CarMesh3D_main
+%   % * The build judged by its inputs' fingerprints: the same inputs saved
+%   %   % again keep it current, and Commit then does not build again; the
+%   %   % status names the input that changed; the build's record of inputs
+%   %   % (W013, D003). The gates with no check yet: "Yes (implied)" when
+%   %   % their step is done (W014, D004)
+%   % * Set-up fitted to the Fit as committed 12-08 (its first gate out of
+%   %   % date; its own face flips); a locked row's status read through the
+%   %   % ActionTexts hook (Q132 A); the window listed as open, and a crash
+%   %   % reported and cleared (W018, D006)
 
 % TO-DO:
 %
@@ -52,7 +69,9 @@ assert(strcmp(workFolder, fullfile(workingRoot, vehicleID)) && isfolder(workFold
 assert(strcmp(window.VehicleFolder(), demoFiles.Folder));
 assert(isempty(window.Changes()));
 marks = window.Marks();
-assert(numel(marks) == 7 && strcmp(marks{1}, 'notDone') && strcmp(marks{7}, 'done'));   % (the first gate: not answered yet)
+% (the first gate: not answered yet, or answered before the labels last
+% changed, as the Fit committed 2026-12-08 is)
+assert(numel(marks) == 7 && any(strcmp(marks{1}, {'notDone', 'outOfDate'})) && strcmp(marks{7}, 'done'));
 assert(any(strcmp(marks{3}, {'done', 'outOfDate'})));   % (out of date if the script changed after the last build)
 assert(strcmp(window.Figure.Name, ['CarMesh3D ' char(8212) ' ' demoName]));   % ("Title — vehicle": Sean 08:52)
 for tag = {'mainMenu', 'mainCommit', 'mainDiscard', 'mainSaveView', 'mainStatus', 'mainHint', 'mainStep1', 'mainStep7', ...
@@ -66,17 +85,44 @@ fprintf(1,'TEST case: two marks per row\n');
 actionMarks = window.ActionMarks();
 gateMarks = window.GateMarks();
 assert(strcmp(actionMarks{1}, 'done'), 'a vehicle is chosen: the first action is done');
-assert(strcmp(gateMarks{1}, 'notDone'), 'its gate waits for the check');
+assert(any(strcmp(gateMarks{1}, {'notDone', 'outOfDate'})), 'its gate waits for the check (or a check again)');
 assert(strcmp(gateMarks{2}, 'notDone'), 'the second gate waits for the faces to be saved');
-assert(all(cellfun(@isempty, gateMarks(3:6))), 'the other checks are not built yet');
+% (the gates whose own check is not built yet pass when the step above
+% them is done: "Yes (implied)"; D004, Q127 A. The Fit is built, its lamps
+% have kinds and functions, and its review is approved)
+assert(strcmp(actionMarks{3}, 'done'), 'the Fit as committed counts as built (its inputs are the committed ones; W013)');
+assert(strcmp(actionMarks{6}, 'done'), ['the review counts as current: saved 35 s before the mesh, but every ' ...
+    'answer''s fingerprint matches it (W013)']);
+for ith_gate = 3:6
+    gateButton = findall(window.Figure, 'Tag', sprintf('mainCheck%d', ith_gate));
+    if strcmp(actionMarks{ith_gate}, 'done')
+        assert(strcmp(gateMarks{ith_gate}, 'done') && contains(gateButton.Text, 'Yes (implied)') && ...
+            contains(gateButton.Tooltip, 'still to be built'), 'gate %d: implied by its step', ith_gate);
+    else
+        assert(isempty(gateMarks{ith_gate}) && ~contains(gateButton.Text, 'Yes'), 'gate %d: its step is not done', ith_gate);
+    end
+end
 status1 = findall(window.Figure, 'Tag', 'mainStatus1');
 assert(contains(status1.Text, demoName), 'the vehicle''s name beside Choose a vehicle');
 status2 = findall(window.Figure, 'Tag', 'mainStatus2');
 assert(contains(status2.Text, 'Opens once'), 'a locked row says what it waits for');
 mark1 = findall(window.Figure, 'Tag', 'mainMark1');
-assert(strcmp(mark1.Text, char(10004)));
+% (a done action is a gray dot: a green check means only a gate answered
+% Yes; W002, T110, Q123 A)
+assert(strcmp(mark1.Text, char(9679)), 'a done action is a dot, not a check (it shows %s)', mark1.Text);
+greenMark = [0.12 0.55 0.2];
+for ith_row = 1:7
+    rowMark = findall(window.Figure, 'Tag', sprintf('mainMark%d', ith_row));
+    assert(~strcmp(rowMark.Text, char(10004)), 'row %d: an action mark is never a check', ith_row);
+    assert(isempty(rowMark.Text) || ~isequal(round(rowMark.FontColor, 2), greenMark), 'row %d: an action mark is never green', ith_row);
+end
+helpLabels = findall(window.Figure, 'Type', 'uilabel');
+helpLabels = helpLabels(arrayfun(@(oneLabel) contains(oneLabel.Text, 'Only a check that passed is green'), helpLabels));
+assert(isscalar(helpLabels), 'the Help page names both kinds of mark');
 progressText = findall(window.Figure, 'Tag', 'mainProgressText');
-assert(contains(progressText.Text, '0 of 6 checks passed') && contains(progressText.Text, 'next:'), 'the progress line');
+numImplied = nnz(strcmp(gateMarks(3:6), 'done'));
+assert(contains(progressText.Text, sprintf('%d of 6 checks passed', numImplied)) && contains(progressText.Text, 'next:'), ...
+    'the progress line counts the implied gates: %s', progressText.Text);
 assert(numel(findall(window.Figure, '-regexp', 'Tag', '^mainProgress\d$')) == 6, 'one bar segment per gate');
 
 %% TEST case: the rail: one panel at a time, Settings holds the shared settings panel
@@ -111,6 +157,20 @@ assert(isequal(window.Changes(), {sprintf('faceFlips_%s.mat', vehicleID)}));
 marks = window.Marks();
 assert(strcmp(marks{3}, 'outOfDate') && strcmp(marks{7}, 'notDone'));
 assert(any(strcmp(marks{2}, {'done', 'outOfDate'})));
+gateMarks = window.GateMarks();
+assert(isempty(gateMarks{3}), 'an out-of-date build implies nothing');
+
+%% TEST case: the same flips saved again, by someone else, later: the build stays current (W013)
+fprintf(1,'TEST case: the same inputs saved again do not make the build out of date\n');
+committedFlips = load(fullfile(demoFiles.Folder, sprintf('faceFlips_%s.mat', vehicleID)), 'faceFlips');
+sameFlips = committedFlips.faceFlips;
+sameFlips.Who = 'TST';
+sameFlips.SavedOn = char(datetime('now'));
+pause(1.1);
+fcn_INTERNAL_saveFlips(fullfile(workFolder, sprintf('faceFlips_%s.mat', vehicleID)), sameFlips);
+window.Refresh();
+marks = window.Marks();
+assert(strcmp(marks{3}, 'done'), 'the flips hold what the build read: current, whatever the file time or who saved them');
 
 %% TEST case: the first gate: "Turn faces outward" waits for a Yes to "Are lamps and glass labeled?"
 fprintf(1,'TEST case: the first gate\n');
@@ -149,7 +209,9 @@ assert(contains(hint.Text, 'answered Yes'), 'the main window says what the answe
 marks = window.Marks();
 assert(strcmp(marks{1}, 'done'), 'the first gate passes with the automatic check and a Yes');
 progressText = findall(window.Figure, 'Tag', 'mainProgressText');
-assert(contains(progressText.Text, '1 of 6 checks passed'), 'the bar counts the passed gate');
+gateMarks = window.GateMarks();
+assert(strcmp(gateMarks{1}, 'done') && contains(progressText.Text, sprintf('%d of 6 checks passed', nnz(strcmp(gateMarks, 'done')))), ...
+    'the bar counts the passed gate (and the implied ones): %s', progressText.Text);
 
 %% TEST case: a gate asked again opens on its question, with the earlier answer (T100)
 fprintf(1,'TEST case: a gate asked again\n');
@@ -246,7 +308,16 @@ copyfile(fullfile(setAside(1).folder, setAside(1).name, sprintf('faceFlips_%s.ma
 window.Refresh();
 assert(~isempty(window.Changes()));
 window.Discard();
-assert(isempty(window.Changes()) && ~isfile(fullfile(workFolder, sprintf('faceFlips_%s.mat', vehicleID))));
+% (the working copy is the vehicle's own again: its face flips file, if it
+% has one (the Fit has since 2026-12-08), byte for byte; none otherwise)
+assert(isempty(window.Changes()));
+flipsName = sprintf('faceFlips_%s.mat', vehicleID);
+if isfile(fullfile(demoFiles.Folder, flipsName))
+    assert(isequal(fcn_INTERNAL_bytes(fullfile(workFolder, flipsName)), fcn_INTERNAL_bytes(fullfile(demoFiles.Folder, flipsName))), ...
+        'Discard puts back the vehicle''s own face flips');
+else
+    assert(~isfile(fullfile(workFolder, flipsName)));
+end
 
 %% TEST case: Commit puts a change into the vehicle's folder (here the demo copy), with a row in its change log
 fprintf(1,'TEST case: Commit\n');
@@ -255,10 +326,22 @@ lampText = fileread(lampFile);
 fid = fopen(lampFile, 'w');
 fwrite(fid, [lampText sprintf('\n')]);   % (a change that does not make the build out of date)
 fclose(fid);
+% (and the label edits saved again with nothing changed, newer than the
+% mesh: Commit must not build again; Sean 2026-12-10, W013)
+labelsFile = fullfile(workFolder, sprintf('labelEdits_%s.mat', vehicleID));
+sameLabels = load(labelsFile);
+pause(1.1);
+save(labelsFile, '-struct', 'sameLabels');
 window.Refresh();
-assert(isequal(window.Changes(), {sprintf('lampFunctions_%s.csv', vehicleID)}));
+assert(isequal(sort(window.Changes()), sort({sprintf('lampFunctions_%s.csv', vehicleID), sprintf('labelEdits_%s.mat', vehicleID)})));
+marks = window.Marks();
+assert(strcmp(marks{3}, 'done'), 'the labels hold what the build read: the build stays current');
+meshBeforeCommit = dir(fullfile(demoFiles.Folder, sprintf('vehicleMesh_%s.mat', vehicleID)));
 window.Commit();
 assert(isempty(window.Changes()));
+meshAfterCommit = dir(fullfile(demoFiles.Folder, sprintf('vehicleMesh_%s.mat', vehicleID)));
+assert(isequal(meshBeforeCommit.datenum, meshAfterCommit.datenum), ...
+    'Commit built the mesh again though nothing it reads had changed (W013)');
 assert(strcmp(fileread(fullfile(demoFiles.Folder, sprintf('lampFunctions_%s.csv', vehicleID))), [lampText sprintf('\n')]));
 historyText = fileread(fullfile(demoFiles.Folder, sprintf('meshHistory_%s.csv', vehicleID)));
 assert(contains(historyText, 'committed'));
@@ -270,12 +353,29 @@ save(fullfile(workFolder, sprintf('faceFlips_%s.mat', vehicleID)), 'faceFlips');
 window.Refresh();
 marks = window.Marks();
 assert(strcmp(marks{3}, 'outOfDate'));
+% (the status names the input that changed; read from the hook, since the
+% row may be locked on screen: the Fit's first gate is out of date; Q132 A)
+actionTexts = window.ActionTexts();
+assert(contains(actionTexts{3}, 'the face flips'), 'the status names the input that changed: %s', actionTexts{3});
 meshBefore = dir(fullfile(demoFiles.Folder, sprintf('vehicleMesh_%s.mat', vehicleID)));
 window.Build();
 marks = window.Marks();
 assert(strcmp(marks{3}, 'done'), 'the build did not finish: see %s', fullfile(workFolder, 'buildLog.txt'));
 meshAfter = dir(fullfile(demoFiles.Folder, sprintf('vehicleMesh_%s.mat', vehicleID)));
 assert(isequal(meshBefore.datenum, meshAfter.datenum));   % (the vehicle's own mesh did not change)
+% (the build keeps a record of what it read; the same flips saved again
+% later leave it current: W013, D003)
+assert(isfile(fullfile(workFolder, 'checks', sprintf('buildInputs_%s.mat', vehicleID))), 'the build wrote its record of inputs');
+reSaved = faceFlips;
+reSaved.SavedOn = 'later';
+pause(1.1);
+fcn_INTERNAL_saveFlips(fullfile(workFolder, sprintf('faceFlips_%s.mat', vehicleID)), reSaved);
+window.Refresh();
+marks = window.Marks();
+assert(strcmp(marks{3}, 'done'), 'flips saved again with the same faces: the build stays current');
+gateMarks = window.GateMarks();
+gate3 = findall(window.Figure, 'Tag', 'mainCheck3');
+assert(strcmp(gateMarks{3}, 'done') && contains(gate3.Text, 'Yes (implied)'), 'a current build implies "Does the mesh match specs?"');
 
 %% TEST case: a second call brings the open window forward (hidden: a new one is allowed for tests)
 window.Close();
@@ -383,6 +483,31 @@ close(window.Figure);
 assert(~isvalid(window.Figure), 'the window is deleted when its own close fails');
 assert(~isappdata(groot, 'CarMesh3D_mainWindow') || ~isvalid(getappdata(groot, 'CarMesh3D_mainWindow')));
 
+%% TEST case: the window is listed as open while open; a crash left behind is reported and cleared (W018, D006)
+fprintf(1,'TEST case: open windows listed; a crash reported\n');
+openFolder = fullfile(testRoot, 'openWindows');
+mkdir(openFolder);
+% (a file as a crashed MATLAB leaves it: a process ID no process has)
+crashFile = fullfile(openFolder, 'fcnCarMesh3DpaintLabels_4294967_20261210_120000000.txt');
+fid = fopen(crashFile, 'w');
+fprintf(fid, 'Window: fcn_CarMesh3D_paintLabels\nVehicle: x\nMATLAB process ID: 4294967\nMATLAB started: 2026-12-10 11:00:00\nOpened: 2026-12-10 12:00:00\n');
+fclose(fid);
+[~, window] = fcn_CarMesh3D_main(demoFiles.Folder, WorkingRoot=workingRoot, FlagVisible=false, OpenWindowsFolder=openFolder);
+assert(~isfile(crashFile), 'the crash''s file is cleared');
+hint = findall(window.Figure, 'Tag', 'mainHint');
+assert(contains(hint.Text, 'did not close normally') && contains(hint.Text, 'paintLabels') && contains(hint.Text, '2026-12-10 12:00:00'), ...
+    'the hint reports the crash: %s', hint.Text);
+openNow = fcn_CarMesh3D_trackOpenWindows('list', Folder=openFolder);
+assert(numel(openNow) == 1 && strcmp(openNow.Window, 'fcn_CarMesh3D_main') && openNow.FlagAlive, 'the main window is listed as open');
+window.Close();
+assert(isempty(fcn_CarMesh3D_trackOpenWindows('list', Folder=openFolder)), 'closing removes it');
+% (a hidden window with no folder given, as every other test here, lists nothing)
+defaultFolder = fullfile(fileparts(fileparts(which('fcn_CarMesh3D_trackOpenWindows'))), 'Working', 'openWindows');
+numBefore = numel(dir(fullfile(defaultFolder, '*.txt')));
+[~, window] = fcn_CarMesh3D_main(demoFiles.Folder, WorkingRoot=workingRoot, FlagVisible=false);
+assert(numel(dir(fullfile(defaultFolder, '*.txt'))) == numBefore, 'a hidden window is not listed');
+window.Close();
+
 %% TEST case: no window was ever shown (the 08:21 leak: a hidden test showed windows on the screen)
 fprintf(1,'TEST case: no window shown\n');
 shownFigures = findall(groot, 'Type', 'figure', 'Visible', 'on');
@@ -398,6 +523,18 @@ if 1==0
 end
 
 %% Functions follow
+function fcn_INTERNAL_saveFlips(fileName, faceFlips) %#ok<INUSD>
+% (face flips saved as Turn Faces Outward saves them: one variable, faceFlips)
+save(fileName, 'faceFlips');
+end
+
+function fileBytes = fcn_INTERNAL_bytes(fileName)
+% (a file's bytes, to tell whether two files hold the same)
+fid = fopen(fileName, 'r');
+fileBytes = fread(fid, Inf, '*uint8');
+fclose(fid);
+end
+
 function fcn_INTERNAL_leaveDecoy(folderBefore, decoyFolder)
 % (back to the folder the test started in; the decoy folder removed)
 cd(folderBefore);

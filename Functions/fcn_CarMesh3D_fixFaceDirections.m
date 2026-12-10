@@ -133,6 +133,13 @@ function [fixedMesh, faceFlips, window] = fcn_CarMesh3D_fixFaceDirections(vehicl
 %   % * The shared window frame: the panel, Undo, Revert and Save on the rail;
 %   %   % Caller option
 
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_fixFaceDirections
+%   % * Save leaves the flips file untouched when it already holds the same
+%   %   % flips (the same faces, turned the same way); only who saved it and
+%   %   % when would have changed (W013, D003: a Save with no change made
+%   %   % the main window build again)
+
 % TO-DO:
 %
 % (none)
@@ -681,6 +688,14 @@ fixedMesh = getFixedMesh();
             'Normals', fcn_INTERNAL_normals(baseMesh.Vertices, faces(savedFaces,:)), 'NumFaces', numFaces, 'Who', whoName, ...
             'SavedOn', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
         flagSaved = true;
+        if ~isempty(flipsFile) && fcn_INTERNAL_sameFlips(flipsFile, faceFlips)
+            % (the file already holds these flips: left as it is, so the
+            % main window does not build again for nothing; W013)
+            savedFlipped = flipped;
+            updateStatus();
+            setHint(sprintf('Saved: %d face(s) flipped (the file already held them).', numel(savedFaces)));
+            return;
+        end
         if ~isempty(flipsFile)
             save(flipsFile, 'faceFlips');
             % (read back: the file must hold what was meant to be saved)
@@ -1137,6 +1152,24 @@ end % Ends main function
 function faceFlips = fcn_INTERNAL_emptyFlips(numFaces)
 faceFlips = struct('Points', zeros(0,3), 'Normals', zeros(0,3), 'NumFaces', numFaces, 'Who', '', 'SavedOn', '');
 end % Ends fcn_INTERNAL_emptyFlips
+
+%% fcn_INTERNAL_sameFlips
+function flagSame = fcn_INTERNAL_sameFlips(flipsFile, faceFlips)
+% True when the flips file already holds these flips: the same faces
+% (Points), turned the same way (Normals), on a mesh of the same size.
+% Who saved them and when do not count (W013)
+flagSame = false;
+if ~isfile(flipsFile)
+    return;
+end
+try
+    saved = load(flipsFile, 'faceFlips');
+    old = saved.faceFlips;
+    flagSame = isequal(old.Points, faceFlips.Points) && isequal(old.Normals, faceFlips.Normals) ...
+        && isequal(old.NumFaces, faceFlips.NumFaces);
+catch
+end
+end % Ends fcn_INTERNAL_sameFlips
 
 %% fcn_INTERNAL_normals
 function normals = fcn_INTERNAL_normals(vertices, faces)
