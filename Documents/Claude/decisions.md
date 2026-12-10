@@ -36,3 +36,8 @@ Affects: W014, `fcn_CarMesh3D_main` (refresh, the progress bar).
 The 2009 Honda Fit as committed from the main window on 2026-12-08 goes into git now (claude branch, Sean merges), as the vehicle handed to the AnimateCar3D work.  ← Q128 A
 Why (Sean, 12:49): "this model should be good enough for us to pass on to the animated code", before an agent starts the animator work.
 Affects: W015, `Data/BodyStyles/Hatchback/2009_Honda_Fit_Sport/`.
+
+## D006 · 2026-12-10 16:02 ET · Sean Brennan
+Each visible CarMesh3D window leaves a small file in `Working\openWindows\` while it is open (its window, vehicle, MATLAB process ID and start time), removed when it closes; Claude checks a file's process ID to tell an open window from one left by a crash, and the main window offers recovery when it finds one left by a crash. A file, not an environment variable: a variable set in Sean's MATLAB never reaches Claude's MATLAB (Q134 discussion, 15:37).  ← Q134 A
+Why (Sean, 15:04): "mostly I want to just have a way for Claude to detect if the GUI is actually open, so that Sean doesn't have to be queried over and over again"; and a flag "left high from a previous run … will let us perhaps initiate any recovery process."
+Affects: W018, the CarMesh3D windows, `zz_deploy_shell`.

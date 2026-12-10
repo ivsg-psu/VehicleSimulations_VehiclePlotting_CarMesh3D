@@ -45,7 +45,7 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %
 %       [viewState, window] = fcn_CarMesh3D_main((vehicleInput),...
 %           (Resume=flag), (WorkingRoot=folder), (FlagWait=flag),...
-%           (FlagVisible=flag), (FigNum=figNum))
+%           (FlagVisible=flag), (OpenWindowsFolder=folder), (FigNum=figNum))
 %
 % INPUTS:
 %
@@ -75,6 +75,13 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %
 %      FlagVisible: false builds the window, and the windows it opens,
 %      hidden (tests). Default true.
+%
+%      OpenWindowsFolder: where open windows are listed
+%      (fcn_CarMesh3D_trackOpenWindows). Default '': CarMesh3D\Working\
+%      openWindows, used when the window is visible. On opening, a file
+%      there left by a MATLAB that stopped (a crash) is reported in the
+%      hint line and removed. Tests give a temporary folder, which is then
+%      used though the window is hidden.
 %
 %      FigNum: not used (a window); -1 for fast mode.
 %
@@ -169,6 +176,33 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %   % * T101 fixes: the switch note on every switch; the next gate in red;
 %   %   % a line saying what a closed gate window's answer did
 
+% 2026_12_08 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_main
+%   % * A green check means only a gate answered Yes (W002; T110, Sean
+%   %   % 2026-11-30 08:20; Q123 A, the recommended option, taken while Sean
+%   %   % was away): a row's action mark for "done" is a gray dot, since it
+%   %   % only says the step's file is saved, not that its gate passed
+%   % * The Help page names both kinds of mark (its list was older than
+%   %   % the marks: it still showed a warning sign for "out of date")
+
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_main
+%   % * BUG fixed: Commit rebuilt the mesh when nothing had changed (W013,
+%   %   % Sean 2026-12-10 12:49). The build and the review were judged by
+%   %   % file times, and an editor's Save with no change, a copy or a git
+%   %   % pull changes those. Now each build writes
+%   %   % checks\buildInputs_<ID>.mat, a fingerprint of each input, and the
+%   %   % build is out of date only when an input's fingerprint differs
+%   %   % (D003, Q126 A); the review stays current while its answers'
+%   %   % fingerprints match the mesh
+%   % * The gates with no check yet pass when the step above them is done,
+%   %   % "Yes (implied)" (W014, D004, Q127 A)
+%   % * Hook ActionTexts: each row's status, also while a locked row
+%   %   % shows "Opens once ..." instead (for tests; Q132 A)
+%   % * Open windows listed in Working\openWindows (W018, D006, Q134 A);
+%   %   % option OpenWindowsFolder; on opening, windows left listed by a
+%   %   % MATLAB that stopped (a crash) are reported in the hint line
+
 % TO-DO:
 %
 % 2026_11_27 by Sean Brennan, sbrennan@psu.edu
@@ -187,6 +221,7 @@ arguments
     options.FlagVisible = true
     options.LayoutFile = ''
     options.SwitchNote = []     % Set when the vehicle was switched from another main window: the note's small print
+    options.OpenWindowsFolder = ''  % Where open windows are listed; '' for Working\openWindows (when visible)
     options.FigNum = []
 end
 
@@ -355,6 +390,7 @@ gateTwo = struct('Auto', false, 'Human', '', 'Mark', '', 'Text', '', 'Who', '');
 checkTwoKey = [];
 checkTwoResult = [];
 actionMarks = repmat({''}, 1, 7);  % (each row's action: done, out of date, not done)
+actionTexts = repmat({''}, 1, 7);  % (each row's status, also while the row is locked and shows "Opens once ...")
 gateMarks = repmat({''}, 1, 7);    % (each row's gate: '' while its check is not built)
 lastNote = [];
 flagClosingChildren = false;   % (closing its children itself: their close notes wait)
@@ -365,8 +401,20 @@ linkableNames = {'Labels', 'Orientation', 'Turn Faces Outward', 'Name Each Lamp'
 %%%% The window: the side rail (Working copy, Viewers, Window layout,
 %%%% Settings, Help), the title "CarMesh3D — vehicle", a status line, the
 %%%% ladder of rows, a hint line (style C1, Sean 2026-11-28 09:07 to 09:20)
+% (first, windows left listed as open by a MATLAB that has since stopped: a
+% crash, reported in the hint line below; W018, D006)
+openWindowsFolder = char(options.OpenWindowsFolder);
+flagTrackWindows = options.FlagVisible || ~isempty(openWindowsFolder);
+crashedWindows = [];
+if flagTrackWindows
+    try
+        crashedWindows = fcn_CarMesh3D_trackOpenWindows('clearCrashed', Folder=openWindowsFolder, FigNum=-1);
+    catch
+    end
+end
 shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_main', Role='main', Vehicle=vehicleFiles.Name, ...
-    Position=[60 80 980 700], FlagVisible=options.FlagVisible, Exit=@() closeWindow(), Tag='mainWindow', FigNum=-1);
+    Position=[60 80 980 700], FlagVisible=options.FlagVisible, FlagTrack=flagTrackWindows, ...
+    OpenWindowsFolder=openWindowsFolder, Exit=@() closeWindow(), Tag='mainWindow', FigNum=-1);
 figureHandle = shell.Figure;
 setappdata(groot, 'CarMesh3D_mainWindow', figureHandle);
 workPanel = shell.AddPanel('Working copy', char(8644), 'Working copy: what changed, Commit, Discard');
@@ -531,6 +579,9 @@ if flagResumed
 else
     setHint('A fresh working copy of the vehicle: windows opened here save into it. Work down the steps; Commit when done.');
 end
+if ~isempty(crashedWindows)
+    setHint(fcn_INTERNAL_crashNote(crashedWindows, flagResumed));
+end
 
 window = struct('Figure', figureHandle, ...
     'State', @() fcn_CarMesh3D_guiDriver(figureHandle, 'state'), ...
@@ -540,7 +591,7 @@ window = struct('Figure', figureHandle, ...
     'Marks', @getMarks, 'Step', @openStep, 'Check', @checkGate, 'Fix', @fixGate, 'View', @openViewer, 'Build', @() buildWork(), 'Commit', @() commitWork(false), ...
     'Discard', @() discardWork(false), 'Changes', @changedFiles, 'Children', @getChildren, ...
     'WorkingFolder', @() workFolder, 'VehicleFolder', @() vehicleFiles.Folder, 'Refresh', @refresh, ...
-    'SaveView', @saveView, 'Close', @closeWindow, 'Shell', shell, 'ActionMarks', @getActionMarks, ...
+    'SaveView', @saveView, 'Close', @closeWindow, 'Shell', shell, 'ActionMarks', @getActionMarks, 'ActionTexts', @getActionTexts, ...
     'GateMarks', @getGateMarks, 'Arrange', @arrangeWindows, 'PickVehicle', @pickVehicle, 'Note', @getNote, 'NoChoice', @onNoChoice, 'Links', @getLinks, 'ToggleLink', @toggleLink);
 figureHandle.UserData = window;
 viewState = [];
@@ -590,14 +641,30 @@ end
         end
         gateMarks = [{gateOne.Mark}, {gateTwo.Mark}, repmat({''}, 1, 4)];
         gateTexts = [{gateOne.Text}, {gateTwo.Text}, repmat({'<i>This check is still to be built.</i>'}, 1, 4)];
+        % (the gates whose own check is not built yet pass when the step
+        % above them is done; the sign-off also needs the review approved.
+        % Unlit, they read as "go back": D004, Q127 A, Sean 2026-12-10)
+        flagImplied = false(1, 6);
+        flagApproved = fcn_INTERNAL_approved(workFolder, vehicleFiles.ID);
+        for ith_gate = 3:6
+            flagImplied(ith_gate) = strcmp(actionMarks{ith_gate}, 'done') && (ith_gate ~= 6 || flagApproved);
+            if flagImplied(ith_gate)
+                gateMarks{ith_gate} = 'done';
+                gateTexts{ith_gate} = sprintf('<i>Implied: "%s" is done. This gate''s own check is still to be built.</i>', ...
+                    rowActions{ith_gate});
+            elseif ith_gate == 6 && strcmp(actionMarks{6}, 'done')
+                gateTexts{6} = '<i>Reviewed, not approved: approve it in the V&V Summary.</i>';
+            end
+        end
         [symbols, colors] = fcn_INTERNAL_markStyle();
+        [actionSymbols, actionColors] = fcn_INTERNAL_markStyle(true);   % (no green: W002)
         currentRow = 0;
         for ith_row = 1:7
             if isempty(actionMarks{ith_row})
                 markLabels(ith_row).Text = '';
             else
-                markLabels(ith_row).Text = symbols.(actionMarks{ith_row});
-                markLabels(ith_row).FontColor = colors.(actionMarks{ith_row});
+                markLabels(ith_row).Text = actionSymbols.(actionMarks{ith_row});
+                markLabels(ith_row).FontColor = actionColors.(actionMarks{ith_row});
             end
             flagOpen = ~strcmp(actionMarks{ith_row}, 'cannotStart') && rowUnlocked(ith_row);
             stepButtons(ith_row).Enable = matlab.lang.OnOffSwitchState(flagOpen);
@@ -621,7 +688,10 @@ end
                 checkButtons(ith_row).Enable = 'off';
             else
                 gateSymbol = symbols.(gateMark);
-                if strcmp(gateMark, 'done')
+                if strcmp(gateMark, 'done') && flagImplied(ith_row)
+                    checkButtons(ith_row).Text = sprintf('%s  %s Yes (implied)', gateSymbol, rowQuestions{ith_row});
+                    checkButtons(ith_row).BackgroundColor = [0.88 0.95 0.86];
+                elseif strcmp(gateMark, 'done')
                     checkButtons(ith_row).Text = sprintf('%s  %s Yes', gateSymbol, rowQuestions{ith_row});
                     checkButtons(ith_row).BackgroundColor = [0.88 0.95 0.86];
                 elseif strcmp(gateMark, 'failed')
@@ -643,6 +713,12 @@ end
             end
             if ith_row == 1 && ~isempty(gateOne.Human)
                 checkButtons(1).Tooltip = sprintf('Answered %s%s. Click to check again. %s', char(gateOne.Human), gateOne.Who, rowQuestionHelp{1});
+            end
+            if ith_row >= 3 && flagImplied(ith_row)
+                checkButtons(ith_row).Tooltip = sprintf('Passed by implication: "%s" is done. This gate''s own check is still to be built. %s', ...
+                    rowActions{ith_row}, rowQuestionHelp{ith_row});
+            elseif ith_row >= 3
+                checkButtons(ith_row).Tooltip = sprintf('Check: %s %s', rowQuestions{ith_row}, rowQuestionHelp{ith_row});
             end
         end
         % (the fix: open until the gate passes)
@@ -677,6 +753,9 @@ end
             else
                 progressSegments(ith_gate).BackgroundColor = segmentColors.(gateMark);
                 progressSegments(ith_gate).Tooltip = rowQuestions{ith_gate};
+                if flagImplied(ith_gate)
+                    progressSegments(ith_gate).Tooltip = sprintf('%s Yes (implied: its own check is still to be built)', rowQuestions{ith_gate});
+                end
                 numPassed = numPassed + strcmp(gateMark, 'done');
             end
         end
@@ -731,6 +810,13 @@ end
         marksOut = actionMarks;
     end
 
+    function textsOut = getActionTexts()
+        % (each row's status as worked out, before a locked row's "Opens
+        % once ..." replaces it on screen; for tests, Q132 A)
+        refresh();
+        textsOut = actionTexts;
+    end
+
     function marksOut = getGateMarks()
         refresh();
         marksOut = gateMarks;
@@ -778,6 +864,12 @@ end
             openChild('review', 'Check Face Directions', @() fcn_CarMesh3D_reviewVehicle(workFolder, ...
                 Assessments={@fcn_CarMesh3D_assess_faceDirections}, Caller='main', FlagVisible=options.FlagVisible));
             refresh();
+            return;
+        end
+        if rowNumber >= 3
+            % (no check of its own yet: it passes when its step is done; D004)
+            setHint(sprintf('"%s" has no check of its own yet: it passes once "%s" is done.', ...
+                rowQuestions{rowNumber}, rowActions{rowNumber}));
             return;
         end
         if rowNumber ~= 1
@@ -887,7 +979,8 @@ end
         keptState = figureHandle.WindowState;
         closeWindow();
         try
-            [~, newWindow] = fcn_CarMesh3D_main(newID, WorkingRoot=workingRoot, FlagVisible=options.FlagVisible, SwitchNote=whatHappened);
+            [~, newWindow] = fcn_CarMesh3D_main(newID, WorkingRoot=workingRoot, FlagVisible=options.FlagVisible, ...
+                OpenWindowsFolder=openWindowsFolder, SwitchNote=whatHappened);
             fcn_INTERNAL_takePlace(newWindow.Figure, keptPosition, keptState);
             pickLog('opened %s', newID);
         catch openError
@@ -1260,6 +1353,9 @@ end
         end
         workFiles = fcn_CarMesh3D_findVehicleFiles(workFolder, FigNum=-1);
         if flagBuilt
+            % (what this build read, kept with it: the build is out of date
+            % only when an input no longer holds this; D003, Q126 A)
+            fcn_INTERNAL_writeBuildInputs(workFolder, vehicleFiles.ID);
             reopenViewers();   % (the viewers show the new build: plan step 2)
             mainLog('build %s: viewers reopened at %.0f s', vehicleID, toc(buildStart));
         end
@@ -1651,17 +1747,21 @@ else
     texts{4} = 'Face flips saved.';
 end
 
-% 4 Build: the mesh newer than every edit and the script
+% 4 Build: current while its inputs hold what they held at the last build
+% (D003, Q126 A: by what the files hold, not their times)
 newestEdit = max([labelsTime, flipsTime, scriptTime], [], 'omitnan');
 if ~flagMesh
     marks{5} = 'notDone';
     texts{5} = 'Not built yet.';
-elseif ~isnan(newestEdit) && newestEdit > meshTime
-    marks{5} = 'outOfDate';
-    texts{5} = 'Edits were saved after the last build: build again.';
 else
-    marks{5} = 'done';
-    texts{5} = sprintf('Built %s.', char(datetime(meshTime, 'ConvertFrom', 'datenum', 'Format', 'yyyy-MM-dd HH:mm')));
+    changedInputs = fcn_INTERNAL_changedInputs(workFolder, vehicleFiles.Folder, ID, changed, meshTime, newestEdit);
+    if isempty(changedInputs)
+        marks{5} = 'done';
+        texts{5} = sprintf('Built %s.', char(datetime(meshTime, 'ConvertFrom', 'datenum', 'Format', 'yyyy-MM-dd HH:mm')));
+    else
+        marks{5} = 'outOfDate';
+        texts{5} = sprintf('Changed since the last build: %s. Build again.', strjoin(changedInputs, ', '));
+    end
 end
 
 % 5 Full labels: every lamp face has a kind
@@ -1702,9 +1802,11 @@ else
     if isempty(reviewFiles)
         marks{9} = 'notDone';
         texts{9} = 'Not reviewed yet.';
-    elseif max([reviewFiles.datenum]) < meshTime
+    elseif max([reviewFiles.datenum]) < meshTime && ~fcn_INTERNAL_reviewMatches(workFolder, ID, meshTime)
+        % (a review saved before the last build still holds when every
+        % answer's fingerprint matches the mesh as it is now: W013)
         marks{9} = 'outOfDate';
-        texts{9} = 'The mesh was built again after the review.';
+        texts{9} = 'The mesh changed after the review.';
     else
         marks{9} = 'done';
         texts{9} = 'Reviewed.';
@@ -1720,6 +1822,191 @@ else
     texts{10} = sprintf('%d file(s) not committed.', numel(changed));
 end
 end % Ends fcn_INTERNAL_marks
+
+%% fcn_INTERNAL_changedInputs
+function changedWords = fcn_INTERNAL_changedInputs(workFolder, vehicleFolder, ID, changed, meshTime, newestEdit)
+% Which of the build's inputs hold something other than they held at the
+% last build, in words ({} when none: the build is current). D003, Q126 A.
+% The last build's record is checks\buildInputs_<ID>.mat. A vehicle built
+% before that record existed has none: it counts as current when its
+% inputs and its mesh are the vehicle's committed ones (as committed, so
+% as built), and otherwise the file times decide, as they did before.
+words = struct('Labels', 'the labels', 'Flips', 'the face flips', 'Script', 'the script', ...
+    'Parameters', 'the parameters', 'RawMesh', 'the raw mesh');
+kinds = fieldnames(words);
+changedWords = {};
+nowInputs = fcn_INTERNAL_buildInputs(workFolder, ID);
+record = [];
+recordFile = fullfile(workFolder, 'checks', sprintf('buildInputs_%s.mat', ID));
+if isfile(recordFile)
+    try
+        saved = load(recordFile, 'buildInputs');
+        record = saved.buildInputs;
+    catch
+        record = [];   % (an unreadable record counts as none)
+    end
+end
+if isempty(record)
+    if any(strcmp(changed, sprintf('vehicleMesh_%s.mat', ID)))
+        % (built here before the record existed: the file times decide)
+        if ~isnan(newestEdit) && newestEdit > meshTime
+            changedWords = {'edits were saved after it'};
+        end
+        return;
+    end
+    record = fcn_INTERNAL_buildInputs(vehicleFolder, ID);   % (the committed mesh's inputs)
+end
+for ith_kind = 1:numel(kinds)
+    if ~isfield(record, kinds{ith_kind}) || ~strcmp(nowInputs.(kinds{ith_kind}), record.(kinds{ith_kind}))
+        changedWords{end+1} = words.(kinds{ith_kind}); %#ok<AGROW>
+    end
+end
+end % Ends fcn_INTERNAL_changedInputs
+
+%% fcn_INTERNAL_buildInputs
+function inputs = fcn_INTERNAL_buildInputs(folder, ID)
+% What the build reads, one fingerprint per input ('' when its file is
+% missing): the label edits, the face flips, the script's text, the
+% vehicle's parameters and the raw mesh (D003, Q126 A)
+inputs = struct('Labels', fcn_INTERNAL_fileFingerprint(fullfile(folder, sprintf('labelEdits_%s.mat', ID)), 'data'), ...
+    'Flips', fcn_INTERNAL_fileFingerprint(fullfile(folder, sprintf('faceFlips_%s.mat', ID)), 'flips'), ...
+    'Script', fcn_INTERNAL_fileFingerprint(fullfile(folder, sprintf('script_CarMesh3D_vehicle_%s.m', ID)), 'text'), ...
+    'Parameters', fcn_INTERNAL_fileFingerprint(fullfile(folder, sprintf('vehicleParameters_%s.mat', ID)), 'data'), ...
+    'RawMesh', fcn_INTERNAL_fileFingerprint(fullfile(folder, sprintf('rawMesh_%s.mat', ID)), 'data'));
+end % Ends fcn_INTERNAL_buildInputs
+
+%% fcn_INTERNAL_fileFingerprint
+function fingerprint = fcn_INTERNAL_fileFingerprint(fileName, kind)
+% The fingerprint of what a file holds (fcn_CarMesh3D_fingerprint), not of
+% the file: saving the same values again, copying, or a git pull gives the
+% same fingerprint. kind: 'text' (a script: its text, line endings
+% ignored), 'data' (a .mat file: each variable's values), or 'flips' (the
+% face flips: their faces and directions, not who saved them or when).
+% Each fingerprint is kept while the file's time and size stay the same,
+% so the window's many refreshes read each file only once.
+persistent kept
+if isempty(kept)
+    kept = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
+fingerprint = '';
+if ~isfile(fileName)
+    return;
+end
+info = dir(fileName);
+key = sprintf('%s|%s|%.10f|%d', kind, fileName, info.datenum, info.bytes);
+if isKey(kept, key)
+    fingerprint = kept(key);
+    return;
+end
+try
+    if strcmp(kind, 'text')
+        fingerprint = fcn_CarMesh3D_fingerprint(strrep(fileread(fileName), char(13), ''));
+    else
+        contents = load(fileName);
+        if strcmp(kind, 'flips') && isfield(contents, 'faceFlips') && isstruct(contents.faceFlips)
+            contents.faceFlips = rmfield(contents.faceFlips, intersect(fieldnames(contents.faceFlips), {'Who', 'SavedOn'}));
+        end
+        % (each variable by its name and its values; getByteStreamFromArray
+        % turns any MATLAB value, a table or a structure too, into its
+        % bytes, the same for the same values)
+        names = sort(fieldnames(contents));
+        parts = cell(1, 2*numel(names));
+        for ith_name = 1:numel(names)
+            parts{2*ith_name - 1} = names{ith_name};
+            parts{2*ith_name} = getByteStreamFromArray(contents.(names{ith_name}));
+        end
+        fingerprint = fcn_CarMesh3D_fingerprint(parts);
+    end
+catch
+    % (unreadable: the file's bytes, so a change still shows)
+    fileID = fopen(fileName, 'r');
+    bytes = fread(fileID, Inf, '*uint8');
+    fclose(fileID);
+    fingerprint = fcn_CarMesh3D_fingerprint(bytes);
+end
+if kept.Count > 200
+    remove(kept, kept.keys);   % (a session's worth; never grows without end)
+end
+kept(key) = fingerprint;
+end % Ends fcn_INTERNAL_fileFingerprint
+
+%% fcn_INTERNAL_writeBuildInputs
+function fcn_INTERNAL_writeBuildInputs(folder, ID)
+% The record of what a build read: checks\buildInputs_<ID>.mat (D003)
+buildInputs = fcn_INTERNAL_buildInputs(folder, ID);
+buildInputs.BuiltAt = char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')); %#ok<STRNU>
+checksFolder = fullfile(folder, 'checks');
+if ~isfolder(checksFolder)
+    mkdir(checksFolder);
+end
+save(fullfile(checksFolder, sprintf('buildInputs_%s.mat', ID)), 'buildInputs');
+end % Ends fcn_INTERNAL_writeBuildInputs
+
+%% fcn_INTERNAL_reviewMatches
+function flagMatches = fcn_INTERNAL_reviewMatches(workFolder, ID, meshTime)
+% True when every answered question of the V&V review still has the
+% fingerprint of the data as it is now: a rebuild that changed nothing an
+% answer rested on leaves the review current (W013). The gates' own
+% answers in the same file are judged by their gates, not here. Worked
+% out once per review file and mesh time.
+persistent kept
+if isempty(kept)
+    kept = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+end
+flagMatches = false;
+reviewFile = fullfile(workFolder, 'checks', sprintf('review_%s.mat', ID));
+if ~isfile(reviewFile)
+    return;
+end
+info = dir(reviewFile);
+key = sprintf('%s|%.10f|%.10f', reviewFile, info.datenum, meshTime);
+if isKey(kept, key)
+    flagMatches = kept(key);
+    return;
+end
+try
+    saved = load(reviewFile, 'vvAnswers');
+    answers = saved.vvAnswers;
+    checkList = fcn_CarMesh3D_reviewChecks(FigNum=-1);
+    numChecked = 0;
+    flagMatches = true;
+    for ith_row = 1:height(answers)
+        match = find(string(checkList.Key) == answers.Assessment(ith_row), 1);
+        if answers.Status(ith_row) ~= "answered" || isempty(match)
+            continue;
+        end
+        result = checkList.Function{match}(workFolder, Mode='fingerprint', Key=char(answers.Key(ith_row)), FigNum=-1);
+        numChecked = numChecked + 1;
+        if string(result.Fingerprint) ~= answers.Fingerprint(ith_row)
+            flagMatches = false;
+            break;
+        end
+    end
+    flagMatches = flagMatches && numChecked > 0;
+catch
+    flagMatches = false;
+end
+if kept.Count > 200
+    remove(kept, kept.keys);
+end
+kept(key) = flagMatches;
+end % Ends fcn_INTERNAL_reviewMatches
+
+%% fcn_INTERNAL_approved
+function flagApproved = fcn_INTERNAL_approved(workFolder, ID)
+% True when the V&V review's decision is Approve (the sign-off gate, D004)
+flagApproved = false;
+reviewFile = fullfile(workFolder, 'checks', sprintf('review_%s.mat', ID));
+if ~isfile(reviewFile)
+    return;
+end
+try
+    saved = load(reviewFile, 'vvSummary');
+    flagApproved = isfield(saved, 'vvSummary') && isstruct(saved.vvSummary) && isfield(saved.vvSummary, 'Decision') ...
+        && strcmpi(saved.vvSummary.Decision, 'Approve');
+catch
+end
+end % Ends fcn_INTERNAL_approved
 
 %% fcn_INTERNAL_gateOne
 function gateOne = fcn_INTERNAL_gateOne(workFolder, workFiles, flagMesh)
@@ -2041,9 +2328,12 @@ end % Ends fcn_INTERNAL_selectStartWith
 
 %% fcn_INTERNAL_helpText
 function textOut = fcn_INTERNAL_helpText()
-textOut = ['<b>The process</b><br>Work down the steps. Each has a mark:<br>' ...
-    '&#10004; done &nbsp; &#9888; out of date (something before it changed) &nbsp; &#9675; not done &nbsp; ' ...
-    '&#8856; cannot start yet (its tooltip says why)<br><br>' ...
+textOut = ['<b>The process</b><br>Work down the steps. Each step has a mark beside its button:<br>' ...
+    '&#9679; done (its work is saved) &nbsp; &#8635; needs doing again (something before it changed) &nbsp; ' ...
+    '&#9675; not done &nbsp; &#8856; cannot start yet (its tooltip says why)<br>' ...
+    'and under it a check, a question with its mark: <font color="#1f8c33">&#10004;</font> Yes (passed) &nbsp; ' ...
+    '<font color="#bf1a1a">&#10008;</font> No (the fix is beside it) &nbsp; &#9675; not checked yet. ' ...
+    'Only a check that passed is green.<br><br>' ...
     '<b>Why this order:</b> lamps and glass are painted first, because many downloads come ' ...
     'without them named, and the face directions use them (glass is seen through). The build then works out the ' ...
     'lamp covers and overlays from those. Then the full labels (which lamp is which), then which signals light ' ...
@@ -2056,14 +2346,23 @@ textOut = ['<b>The process</b><br>Work down the steps. Each has a mark:<br>' ...
 end % Ends fcn_INTERNAL_helpText
 
 %% fcn_INTERNAL_markStyle
-function [symbols, colors] = fcn_INTERNAL_markStyle()
+function [symbols, colors] = fcn_INTERNAL_markStyle(flagAction)
 % The marks and their colours. Colour is kept for items of focus: a step
 % that needs doing again is deep gray, not orange (Q118, Sean 2026-11-28
-% 08:24)
+% 08:24). A green check means a gate answered Yes, nothing else: with
+% flagAction true (a row's action mark), "done" is a gray dot, because it
+% only says the step's file is saved (W002, Q123 A)
+if nargin < 1
+    flagAction = false;
+end
 symbols = struct('done', {char(10004)}, 'outOfDate', {char(8635)}, 'notDone', {char(9675)}, ...
     'cannotStart', {char(8856)}, 'failed', {char(10008)});
 colors = struct('done', [0.12 0.55 0.2], 'outOfDate', [0.25 0.25 0.25], 'notDone', [0.5 0.5 0.5], ...
     'cannotStart', [0.7 0.7 0.7], 'failed', [0.75 0.1 0.1]);
+if flagAction
+    symbols.done = char(9679);
+    colors.done = [0.4 0.4 0.4];
+end
 end % Ends fcn_INTERNAL_markStyle
 
 %% fcn_INTERNAL_layoutNames
@@ -2220,6 +2519,29 @@ set(note, 'WindowButtonDownFcn', closeNote, 'WindowKeyPressFcn', closeNote);
 noteTimer = timer('StartDelay', 1.5, 'TimerFcn', @(source,~) fcn_INTERNAL_endNote(source, note));
 start(noteTimer);
 end % Ends fcn_INTERNAL_switchNote
+
+%% fcn_INTERNAL_crashNote
+function noteText = fcn_INTERNAL_crashNote(crashedWindows, flagResumed)
+% The hint shown when CarMesh3D windows were left listed as open by a
+% MATLAB that has since stopped (a crash; W018, D006): which windows,
+% when they opened, and what was kept
+names = regexprep({crashedWindows.Window}, '^fcn_CarMesh3D_', '');
+[names, ~, nameIndex] = unique(names, 'stable');
+counts = accumarray(nameIndex(:), 1);
+for ith_name = 1:numel(names)
+    if counts(ith_name) > 1
+        names{ith_name} = sprintf('%s (%d)', names{ith_name}, counts(ith_name));
+    end
+end
+opened = sort({crashedWindows.Opened});
+noteText = sprintf(['<b>CarMesh3D did not close normally last time:</b> MATLAB stopped with %d window(s) open ' ...
+    '(%s; the first opened %s). '], numel(crashedWindows), strjoin(names, ', '), opened{1});
+if flagResumed
+    noteText = [noteText 'The unfinished working copy was kept and is resumed here: look over its last saves, then Commit or Discard.'];
+else
+    noteText = [noteText 'This vehicle had no unsaved work to keep.'];
+end
+end % Ends fcn_INTERNAL_crashNote
 
 %% fcn_INTERNAL_endNote
 function fcn_INTERNAL_endNote(noteTimer, note)

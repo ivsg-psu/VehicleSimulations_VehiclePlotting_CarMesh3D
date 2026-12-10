@@ -125,6 +125,11 @@ function [lampFunctions, editor] = fcn_CarMesh3D_editLampFunctions(vehicleInput,
 % - In fcn_CarMesh3D_editLampFunctions
 %   % * The shared window frame in its own window: Save and Revert on the rail;
 %   %   % titled by the vehicle's name; Caller option
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_editLampFunctions
+%   % * The window, built hidden and shown later, is listed as open in
+%   %   % Working\openWindows when shown (FlagTrack; W018, D006)
 
 % TO-DO:
 %
@@ -257,7 +262,7 @@ if isempty(options.Parent)
         titleVehicle = vehicleFiles.Name;   % (the vehicle's name, not its MATLAB ID)
     end
     shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_editLampFunctions', Role='editor', Vehicle=titleVehicle, ...
-        Position=[60 60 1500 900], FlagVisible=false, Exit=@() closeEditor(), Tag='lampFunctionsWindow', ...
+        Position=[60 60 1500 900], FlagVisible=false, FlagTrack=logical(options.FlagVisible), Exit=@() closeEditor(), Tag='lampFunctionsWindow', ...
         ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
     figureHandle = shell.Figure;
     % (a top bar as in the viewer and the painter: at the right the

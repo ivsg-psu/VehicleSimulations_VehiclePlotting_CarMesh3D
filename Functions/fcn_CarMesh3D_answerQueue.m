@@ -189,6 +189,11 @@ function [answers, figureHandle] = fcn_CarMesh3D_answerQueue(queueFolder, option
 % - In fcn_CarMesh3D_answerQueue
 %   % * The shared window frame: Shared GUI settings from the rail; the saved
 %   %   % list width clamped to the window (Sean 08:19)
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_answerQueue
+%   % * The window, built hidden and shown later, is listed as open in
+%   %   % Working\openWindows when shown (FlagTrack; W018, D006)
 
 % TO-DO:
 %
@@ -257,7 +262,7 @@ end
 % beside the steps, opening Shared GUI settings; Sean 2026-11-28 09:20.
 % Built hidden; shown once filled.)
 shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_answerQueue', Role='main', Position=[60 60 1300 820], ...
-    FlagVisible=false, Exit=@() closeQueue(), Tag='answerQueue', FigNum=-1);
+    FlagVisible=false, FlagTrack=logical(options.FlagVisible), Exit=@() closeQueue(), Tag='answerQueue', FigNum=-1);
 figureHandle = shell.Figure;
 set(figureHandle, 'Color', [1 1 1], 'AutoResizeChildren', 'off', 'HandleVisibility', 'off');
 railNow = shell.RailButtons();

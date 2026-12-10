@@ -75,6 +75,14 @@ function shell = fcn_CarMesh3D_windowShell(functionName, options)
 %      OnPanelsChange: f(openNames), called after panels open or close,
 %      with the open panels' names (top first). Default: none.
 %
+%      FlagTrack: true keeps a file for the window in Working\openWindows
+%      while it is open (fcn_CarMesh3D_trackOpenWindows), so Claude and
+%      scripts can tell it is open. Default []: the same as FlagVisible (a
+%      window built hidden and shown later passes its own FlagVisible).
+%
+%      OpenWindowsFolder: the folder for that file. Default '' (the
+%      CarMesh3D Working\openWindows folder; tests give a temporary one).
+%
 %      FigNum: not used (nothing is plotted). If set to -1, input checking
 %      is skipped (fast mode). Default [].
 %
@@ -107,7 +115,7 @@ function shell = fcn_CarMesh3D_windowShell(functionName, options)
 % DEPENDENCIES:
 %
 %      fcn_CarMesh3D_addTitleBar (the list of titles),
-%      fcn_CarMesh3D_makePanelMenu
+%      fcn_CarMesh3D_makePanelMenu, fcn_CarMesh3D_trackOpenWindows
 %
 % EXAMPLES:
 %
@@ -130,6 +138,13 @@ function shell = fcn_CarMesh3D_windowShell(functionName, options)
 %   % * First write: style C1 with the split rail, push panels, two pinned
 %   %   % for editors, colour by role, "Title — vehicle" (Sean 08:52 to
 %   %   % 09:20)
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_windowShell
+%   % * A shown window keeps a file in Working\openWindows while open
+%   %   % (options FlagTrack, OpenWindowsFolder), removed on any close, so
+%   %   % Claude can tell whether CarMesh3D windows are open (W018, D006,
+%   %   % Q134 A)
 
 % TO-DO:
 %
@@ -148,6 +163,8 @@ arguments
     options.ExitTooltip = 'Close this window'
     options.Tag = ''                        % The window's Tag
     options.OnPanelsChange = []             % f(openNames): after panels open or close
+    options.FlagTrack = []                  % Keep a file while open; [] for FlagVisible
+    options.OpenWindowsFolder = ''          % That file's folder; '' for Working\openWindows
     options.FigNum = []                     % Not used; -1 for fast mode
 end
 
@@ -268,6 +285,29 @@ resizeListener = addlistener(figureHandle, 'SizeChanged', @(~,~) onWindowResized
 set(figureHandle, 'CloseRequestFcn', ['try, zzShellExit = getappdata(gcbf, ''CarMesh3D_shellExit''); ' ...
     'if isa(zzShellExit, ''function_handle''), zzShellExit(); else, delete(gcbf); end; ' ...
     'catch, delete(gcbf); end; clear zzShellExit']);
+
+% A file in Working\openWindows while the window is open, so Claude and
+% scripts can tell it is open (W018, D006). It is removed when the window
+% is deleted, however that happens (its close, close all force, delete);
+% a file left behind means MATLAB itself stopped (a crash).
+flagTrack = options.FlagTrack;
+if isempty(flagTrack)
+    flagTrack = options.FlagVisible;
+end
+openWindowFile = '';
+if flagTrack
+    try
+        openWindowFile = fcn_CarMesh3D_trackOpenWindows('open', Window=functionName, Vehicle=vehicleText, ...
+            Folder=char(options.OpenWindowsFolder), FigNum=-1);
+        setappdata(figureHandle, 'CarMesh3D_openWindowFile', openWindowFile);
+        % (the file's name is given by value, and the function by its name,
+        % not by a handle into this file)
+        addlistener(figureHandle, 'ObjectBeingDestroyed', ...
+            @(~,~) fcn_CarMesh3D_trackOpenWindows('close', File=openWindowFile, FigNum=-1));
+    catch trackError
+        warning('CarMesh3D:openWindowFile', 'This window will not be listed as open: %s', trackError.message);
+    end
+end
 
 shell = struct('Figure', figureHandle, 'Content', contentPanel, 'Menu', menu, 'AddPanel', @addPanel, ...
     'AddButton', @addButton, 'Open', @openPanel, 'OpenNames', @() menu.OpenNames(), 'SetTitle', @setTitle, ...
@@ -437,6 +477,9 @@ shell = struct('Figure', figureHandle, 'Content', contentPanel, 'Menu', menu, 'A
     function setVehicle(newVehicle)
         vehicleText = char(newVehicle);
         updateTitle();
+        if ~isempty(openWindowFile)
+            fcn_CarMesh3D_trackOpenWindows('update', File=openWindowFile, Vehicle=vehicleText, FigNum=-1);
+        end
     end
 
     function updateTitle()

@@ -18,6 +18,11 @@
 % 2026_11_30 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_fixFaceDirections_saveOnClose
 %   % * First write (drafted with Claude), after T114
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_fixFaceDirections_saveOnClose
+%   % * Save with nothing changed leaves the file's bytes as they were
+%   %   % (W013; drafted with Claude)
 
 % TO-DO:
 %
@@ -48,6 +53,13 @@ window = fcn_INTERNAL_open(testMesh, flipsFile);
 assert(isequal(sort(window.Flipped()), wrongFaces) && isempty(window.Suggested()));
 assert(fcn_INTERNAL_allOut(window.FixedMesh(), sideOfFace));
 assert(~window.Status().Unsaved);
+% (Save with nothing changed leaves the file as it was: a new save time
+% would make the main window build again for nothing; W013, Sean
+% 2026-12-10)
+bytesBefore = fcn_INTERNAL_bytes(flipsFile);
+pause(1.1);   % (file times have one-second steps on some disks)
+assert(window.Save(), 'Save said it failed');
+assert(isequal(fcn_INTERNAL_bytes(flipsFile), bytesBefore), 'Save rewrote a file that already held the same flips');
 fcn_INTERNAL_answers({});
 close(window.Figure);   % (nothing changed: no question, closes)
 drawnow;
@@ -218,6 +230,14 @@ end
 function flipsFile = fcn_INTERNAL_freshFile()
 flipsFile = [tempname '_faceFlips_test.mat'];
 end
+
+%% fcn_INTERNAL_bytes
+function bytes = fcn_INTERNAL_bytes(fileName)
+% (a file's bytes, to tell whether it was written again)
+fileID = fopen(fileName, 'r');
+bytes = fread(fileID, Inf, '*uint8');
+fclose(fileID);
+end % Ends fcn_INTERNAL_bytes
 
 %% fcn_INTERNAL_numSaved
 function numSaved = fcn_INTERNAL_numSaved(flipsFile)

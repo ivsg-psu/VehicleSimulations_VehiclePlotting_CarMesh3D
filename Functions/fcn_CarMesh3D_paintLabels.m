@@ -427,6 +427,22 @@ function [editedMesh, labelEdits, painter] = fcn_CarMesh3D_paintLabels(vehicleIn
 %   %   % Save and Revert on the rail; Caller='main': timestamped copies go in
 %   %   % the working copy (Sean 09:46, (A))
 
+% 2026_11_30 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_paintLabels
+%   % * Save never drops paint saved before without asking (G44; T114: a
+%   %   % save after a Revert dropped the Fit's 758 review faces): "Keep it
+%   %   % and save", "Take it off and save" or "Cancel"; Cancel in the
+%   %   % close question keeps the window open
+%   % * New option ConfirmFcn answers the painter's questions in tests
+%   % * Into scratch\shell_dev 2026-12-08 (W001); test:
+%   %   % script_test_fcn_CarMesh3D_paintLabels_saveKeeps
+
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_paintLabels
+%   % * Save leaves the edits file untouched when it already holds the same
+%   %   % edits (W013, D003: a Save with no change made the main window
+%   %   % build again)
+
 % TO-DO:
 %
 % 2026_11_22 by Sean Brennan, sbrennan@psu.edu
@@ -455,6 +471,7 @@ arguments
     options.OnPaint = []        % Called after each click or stroke that paints
     options.OnChange = []       % Called with the edited mesh when the applied edits change
     options.OnHint = []         % Called with hint text; [] for the painter's own hint line
+    options.ConfirmFcn = []     % Answers the painter's questions (tests): @(question, choices) one of the choices; [] to ask on screen
     options.FigNum = []         % Not used (a window); -1 for fast mode
 end
 
@@ -1745,16 +1762,44 @@ end
         end
     end
 
-    function saveEdits(flagVersion)
+    function flagSaved = saveEdits(flagVersion)
         % Applies the pending paint, then saves the modified mesh's edits;
         % the saved mesh becomes the working mesh (painted faces take
         % their label's look). With "Timestamped copy at each save" ticked (or
-        % Save as version), a timestamped copy is kept too.
+        % Save as version), a timestamped copy is kept too. Says whether
+        % it saved (false: the person chose Cancel).
+        flagSaved = false;
         if nargin < 1
             flagVersion = versionsOn();
         end
         if any(selectedFaces) && ~isempty(paintTool)
             applyEdits();   % (the selected faces take the label picked first)
+        end
+        % (paint saved before and now taken off, by a Revert, "original"
+        % or Undo, is never dropped without a word: the person is asked
+        % whether to keep it (G44; T114, Sean 2026-11-30: a save dropped
+        % the Fit's 758 review faces). A hidden window with no ConfirmFcn
+        % saves as before.)
+        flagLost = strlength(savedTarget) > 0 & strlength(appliedTarget) == 0;
+        if any(flagLost)
+            question = sprintf(['This save takes the paint off %d faces that were saved before (%s).\n\n' ...
+                'Keep that paint, or take it off?'], nnz(flagLost), fcn_INTERNAL_countText(savedTarget(flagLost)));
+            choices = {'Keep it and save', 'Take it off and save', 'Cancel'};
+            choice = choices{2};
+            if ~isempty(options.ConfirmFcn)
+                choice = options.ConfirmFcn(question, choices);
+            elseif isvalid(figureHandle) && strcmp(figureHandle.Visible, 'on')
+                choice = uiconfirm(figureHandle, question, 'Save label edits', 'Options', choices, ...
+                    'DefaultOption', 1, 'CancelOption', 3);
+            end
+            switch choice
+                case choices{1}
+                    appliedTarget(flagLost) = savedTarget(flagLost);
+                    paintTarget(flagLost) = savedTarget(flagLost);
+                case choices{3}
+                    setHint('Not saved: nothing changed.');
+                    return;
+            end
         end
         labelEditsAfterSimplify = getEdits();   % (the kept fixes, then the paint)
         if ~isempty(editsFile)
@@ -1762,7 +1807,10 @@ end
                 if isfile(editsFile)
                     delete(editsFile);
                 end
-            else
+            elseif ~fcn_INTERNAL_sameEdits(editsFile, labelEditsAfterSimplify)
+                % (written only when it changes: a save of the same edits
+                % left the file as it was, so the main window does not
+                % build again for nothing; W013, Sean 2026-12-10)
                 save(editsFile, 'labelEditsAfterSimplify');
             end
         end
@@ -1785,6 +1833,7 @@ end
         if flagVersion && ~isempty(editsFile)
             writeVersion(labelEditsAfterSimplify);
         end
+        flagSaved = true;
     end
 
     function versionFile = saveVersion()
@@ -2425,8 +2474,8 @@ end
             if strcmp(choice, 'Cancel')
                 return;
             end
-            if strcmp(choice, 'Save')
-                saveEdits();
+            if strcmp(choice, 'Save') && ~saveEdits()
+                return;   % (Cancel in the save's own question: the window stays open)
             end
         end
         if options.FlagWait
@@ -2451,6 +2500,21 @@ end % Ends main function
 %
 % See: https://patorjk.com/software/taag/#p=display&f=Big&t=Functions
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%% fcn_INTERNAL_sameEdits
+function flagSame = fcn_INTERNAL_sameEdits(editsFile, labelEditsAfterSimplify)
+% True when the edits file already holds exactly these edits (then Save
+% leaves it as it is; W013)
+flagSame = false;
+if ~isfile(editsFile)
+    return;
+end
+try
+    saved = load(editsFile, 'labelEditsAfterSimplify');
+    flagSame = isfield(saved, 'labelEditsAfterSimplify') && isequal(saved.labelEditsAfterSimplify, labelEditsAfterSimplify);
+catch
+end
+end % Ends fcn_INTERNAL_sameEdits
 
 %% fcn_INTERNAL_exitIf
 function exitFunction = fcn_INTERNAL_exitIf(flagOwnWindow, closeFunction)
@@ -2805,6 +2869,17 @@ if flagPaint && isfield(thisEdit, 'Part') && isfield(thisEdit, 'LightType') && ~
     flagPaint = false;   % (both a part and a light type: not one paint label)
 end
 end % Ends fcn_INTERNAL_isPaintEdit
+
+%% fcn_INTERNAL_countText
+function textOut = fcn_INTERNAL_countText(targets)
+% "738 body, 20 markerLamp": how many faces of each paint label
+[names, ~, index] = unique(targets);
+counts = accumarray(index(:), 1);
+[counts, order] = sort(counts, 'descend');
+names = names(order);
+parts = arrayfun(@(k) sprintf('%d %s', counts(k), names(k)), 1:numel(names), 'UniformOutput', false);
+textOut = strjoin(parts, ', ');
+end % Ends fcn_INTERNAL_countText
 
 %% fcn_INTERNAL_keptEdits
 function keptEdits = fcn_INTERNAL_keptEdits(editsFile)

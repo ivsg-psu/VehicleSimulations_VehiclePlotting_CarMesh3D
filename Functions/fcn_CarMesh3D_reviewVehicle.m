@@ -201,6 +201,11 @@ function [answers, figureHandle] = fcn_CarMesh3D_reviewVehicle(vehicleInput, opt
 % - In fcn_CarMesh3D_reviewVehicle
 %   % * A gate of the main window: no vehicle row or counts, Submit, no
 %   %   % Summary or approval (Sean, T101)
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_reviewVehicle
+%   % * The window, built hidden and shown later, is listed as open in
+%   %   % Working\openWindows when shown (FlagTrack; W018, D006)
 
 % TO-DO:
 %
@@ -300,7 +305,7 @@ flagShowing = false;      % (the answer buttons being set by the window, not the
 % "V&V Review — vehicle"; Sean 2026-11-28 09:20. Built hidden; shown once
 % filled.)
 shell = fcn_CarMesh3D_windowShell('fcn_CarMesh3D_reviewVehicle', Role='gate', Position=[40 40 1400 900], ...
-    FlagVisible=false, Exit=@() onClose(), Tag='vvWindow', ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
+    FlagVisible=false, FlagTrack=logical(options.FlagVisible), Exit=@() onClose(), Tag='vvWindow', ExitTooltip=fcn_INTERNAL_exitTooltip(options.Caller), FigNum=-1);
 figureHandle = shell.Figure;
 figureHandle.Color = [1 1 1];
 figureHandle.AutoResizeChildren = 'off';
