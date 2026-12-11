@@ -41,3 +41,8 @@ Affects: W015, `Data/BodyStyles/Hatchback/2009_Honda_Fit_Sport/`.
 Each visible CarMesh3D window leaves a small file in `Working\openWindows\` while it is open (its window, vehicle, MATLAB process ID and start time), removed when it closes; Claude checks a file's process ID to tell an open window from one left by a crash, and the main window offers recovery when it finds one left by a crash. A file, not an environment variable: a variable set in Sean's MATLAB never reaches Claude's MATLAB (Q134 discussion, 15:37).  ← Q134 A
 Why (Sean, 15:04): "mostly I want to just have a way for Claude to detect if the GUI is actually open, so that Sean doesn't have to be queried over and over again"; and a flag "left high from a previous run … will let us perhaps initiate any recovery process."
 Affects: W018, the CarMesh3D windows, `zz_deploy_shell`.
+
+## D007 · 2026-12-10 17:09 ET · Sean Brennan
+CarMesh3D_2026_12_10_alpha is a full release, not marked "pre-release" on GitHub, so installers that ask for the latest release find it.
+Why (Sean, 17:09): "Did not set it for a pre-release just because the only repo ingesting it right now is the animator."
+Affects: W019, REQ_AnimateCar3D_W003. If another repo starts installing CarMesh3D, it gets this alpha as the latest release until a later one.

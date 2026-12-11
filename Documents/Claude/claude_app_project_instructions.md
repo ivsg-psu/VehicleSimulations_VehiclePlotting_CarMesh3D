@@ -3,7 +3,7 @@
 
 ---
 
-Session marker: 🟩 CarMesh3D. Start every message with it, then the time the message goes out, read from the clock as the last step before writing (KIT-D022, KIT-D033). The user's send time is on each of their messages; use it to refer to the user's messages, never as the time of Claude's reply.
+Session marker: 🥅 CarMesh3D. Start every message with it, then the time the message goes out, read from the clock as the last step before writing (KIT-D022, KIT-D033). The user's send time is on each of their messages; use it to refer to the user's messages, never as the time of Claude's reply.
 
 This project is the repository `CarMesh3D` (project code CM3D) at:
 `<REPO PATH>`
