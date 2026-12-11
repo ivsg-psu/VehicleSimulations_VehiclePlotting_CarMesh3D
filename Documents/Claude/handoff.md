@@ -1,11 +1,11 @@
-# Handoff — 2026-12-08 04:45 ET   (Claude Code session, Opus 5.5)
-Was doing: Sean's "GO any items that can be done offline" (04:42). W001 done; W005 drafted; W002 studied; each now waits on Sean.
-Branch: `claude/2026-12-08-session` (made 03:28 from `origin/main` at `56b4286`, `--no-track`). Uncommitted on it: `Documents/Claude/work_queue.md`, `Documents/Claude/handoff.md`.
-Files touched outside the repo: `Project_CarMesh3D\scratch\shell_dev\fcn_CarMesh3D_paintLabels.m` (the save-question fix + a revision entry; old one kept as `.bak_0417`), `scratch\shell_dev\script_test_fcn_CarMesh3D_paintLabels_saveKeeps.m` (new), `tools\zz_deploy_shell.m` (the saveKeeps test added to its list), `tools\zz_run_paintShellDev.m` (new runner), `scratch\W005_draft_edits.md`, `scratch\Q123_ladderMarks_sheet.html`, `scratch\claudeRun_*` scripts, `commits\git_operations_log.txt` (this session's git commands, by hand).
-Running now: nothing
-Then (04:47, "GO any items can be done offline"): W002 built in `scratch\shell_dev\fcn_CarMesh3D_main.m` on Q123's default A (done action = gray dot; green only for a gate's Yes; Help names both), test PASS 05:00 (674 s), backups `.bak_0448`; dev design file `shell_dev\docs\Documentation_CarMesh3D_GUIdesign_main.md` updated (deploy copies it into the repo: check the repo copy is unchanged first). W007 needs a colour pick (odd-glass orange ≈ turn-signal label; pure red ≈ tail/brake label).
-Next step: on Q123's answer: A, post a T-step to see the marks in the real window; B or C, redo from `.bak_0448`. On Q124 A, apply `scratch\W005_draft_edits.md`. W003 needs Sean to say which control the "turning bar" is. W004 (deploy) when Sean's windows are closed.
-Open questions: Q123 (ladder marks), Q124 (apply W005), Q120
-Waiting on the user: T115 (new), T110-T114b
-Gotchas found this session: commit `77fe095` carried another repo's message (fixed in `d70d59b`, W012). The design-file rule blocks W005 until Sean says DONE EDITING (or Q124 A). In `git diff --no-index`, two files outside the repo compare fine without `git -C`.
-Commit message ready: none yet (the queue and handoff edits can go with the next work commit)
+# Handoff — 2026-12-11 03:08 ET   (Claude Code session, Opus 5.5)
+Was doing: Sean away (02:53): "run all W items that would not require Sean's input ... switch to a different W" on any question or block.
+Branch: `claude/2026-12-11-session` (made 02:27 from `origin/main` at `9f1f062`, `--no-track`). Uncommitted on it: `Documents/Claude/work_queue.md` (redrawn as the kit's priorities list 03:00), `handoff.md`, `Documents/Review_CarMesh3D_W007_OddGlassColour.md` + `Images/W007_oddGlass_candidates.png` (new).
+Since the last handoff (12-08): W013, W014, W018 built, tested, deployed and merged (PR #4, `63528b9`); released as CarMesh3D_2026_12_10_alpha (W019, for AnimateCar3D); release zips leave out Claude's files (W021, `.gitattributes`, PR #5, `9f1f062`, release CarMesh3D_2026_12_11_alpha); session marker 🥅 (W020). Kit survey (W064) and W078 answered.
+This run (02:53-): W022 built in `scratch\shell_dev` (Wire the lamps judged by the lamp units its file names; backups `.bak_0310`; design note in `shell_dev\docs`), main's test running from shell_dev (log `scratch\W022_tests_log.txt`). W007: comparison sheet + Q136 posted. W010/B001: not reproduced on the Fit (probes `scratch\claudeRun_B001_probe*.m`). W023 (new): the Fit's built mesh has 126 rear faces pointing in; cause of 6 found (flips replayed before the overlay lift); fix A/B/C for Sean. W009: cause found (the painter regroups paint by label on Save); options A/B/C for Sean.
+Running now: see the chat (the main test, if not finished).
+Next step: on W022's test PASS, a deploy waits on Sean's windows closed (W018's list in `Working\openWindows` only shows windows opened after his MATLAB loaded the 12-10 code) and his OK; then commit, merge.
+Open questions: Q136 (odd-glass colour), Q123, Q124, Q120; to ask when Sean is back: W009 A/B/C, W023 A/B/C, B001 (does he still see red arch faces?), W006.
+Waiting on the user: T116, T115, T114b, T113, T112, T111, T110.
+Gotchas found this session: a time written before reading the clock was off by 20-30 min (fixed); the `git archive` zip check (W021) is the way to see what a release carries.
+Commit message ready: not yet (records and the W007 sheet go in the next commit).
