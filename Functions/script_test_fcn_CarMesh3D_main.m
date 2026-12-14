@@ -28,6 +28,13 @@
 %   %   % date; its own face flips); a locked row's status read through the
 %   %   % ActionTexts hook (Q132 A); the window listed as open, and a crash
 %   %   % reported and cleared (W018, D006)
+%
+% 2026_12_11 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In script_test_fcn_CarMesh3D_main
+%   % * Wire the lamps judged by the lamps its file names (W022): the Fit's
+%   %   % count as current; labels saved again with the same lamps keep
+%   %   % them current; a file naming another lamp is out of date, and the
+%   %   % status names both lamps
 
 % TO-DO:
 %
@@ -93,6 +100,9 @@ assert(strcmp(gateMarks{2}, 'notDone'), 'the second gate waits for the faces to 
 assert(strcmp(actionMarks{3}, 'done'), 'the Fit as committed counts as built (its inputs are the committed ones; W013)');
 assert(strcmp(actionMarks{6}, 'done'), ['the review counts as current: saved 35 s before the mesh, but every ' ...
     'answer''s fingerprint matches it (W013)']);
+actionTexts = window.ActionTexts();
+assert(strcmp(actionMarks{5}, 'done'), ['the lamp functions count as current: saved 8 s before the labels, but ' ...
+    'they name every lamp the labels give (W022): %s'], actionTexts{5});
 for ith_gate = 3:6
     gateButton = findall(window.Figure, 'Tag', sprintf('mainCheck%d', ith_gate));
     if strcmp(actionMarks{ith_gate}, 'done')
@@ -318,6 +328,39 @@ if isfile(fullfile(demoFiles.Folder, flipsName))
 else
     assert(~isfile(fullfile(workFolder, flipsName)));
 end
+
+%% TEST case: Wire the lamps is judged by the lamps the file names, not by file times (W022)
+fprintf(1,'TEST case: the lamp functions are judged by the lamps they name\n');
+lampFile = fullfile(workFolder, sprintf('lampFunctions_%s.csv', vehicleID));
+lampBytes = fcn_INTERNAL_bytes(lampFile);
+labelsFile = fullfile(workFolder, sprintf('labelEdits_%s.mat', vehicleID));
+sameLabels = load(labelsFile);
+pause(1.1);
+save(labelsFile, '-struct', 'sameLabels');   % (the labels saved again, later, nothing changed)
+window.Refresh();
+actionMarks = window.ActionMarks();
+actionTexts = window.ActionTexts();
+assert(strcmp(actionMarks{5}, 'done'), 'labels saved after the lamp functions, same lamps: still current (%s)', actionTexts{5});
+% (a file that names a lamp the labels do not give, in place of one they do)
+lampTable = readtable(lampFile, 'TextType', 'char', 'Delimiter', ',', 'VariableNamingRule', 'preserve');
+renamedUnit = lampTable.Unit{1};
+lampTable.Unit{1} = 'made-up lamp';
+writetable(lampTable, lampFile);
+window.Refresh();
+actionMarks = window.ActionMarks();
+actionTexts = window.ActionTexts();
+assert(strcmp(actionMarks{5}, 'outOfDate'), 'a file naming other lamps than the labels give is out of date');
+assert(contains(actionTexts{5}, renamedUnit) && contains(actionTexts{5}, 'made-up lamp'), ...
+    'the status names the lamp with no functions and the one no longer there: %s', actionTexts{5});
+gateMarks = window.GateMarks();
+assert(isempty(gateMarks{5}), 'out-of-date lamp functions imply nothing');
+% (the file put back: current again)
+fid = fopen(lampFile, 'w');
+fwrite(fid, lampBytes);
+fclose(fid);
+window.Refresh();
+actionMarks = window.ActionMarks();
+assert(strcmp(actionMarks{5}, 'done'), 'the file put back names every lamp again');
 
 %% TEST case: Commit puts a change into the vehicle's folder (here the demo copy), with a row in its change log
 fprintf(1,'TEST case: Commit\n');

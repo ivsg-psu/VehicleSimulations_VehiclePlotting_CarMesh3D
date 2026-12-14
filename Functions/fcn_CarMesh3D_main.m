@@ -115,6 +115,7 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %      fcn_CarMesh3D_demoVehicle, fcn_CarMesh3D_importReport,
 %      fcn_CarMesh3D_browseLibrary, fcn_CarMesh3D_paintLabels,
 %      fcn_CarMesh3D_fixFaceDirections, fcn_CarMesh3D_editLampFunctions,
+%      fcn_CarMesh3D_lampFunctions,
 %      fcn_CarMesh3D_viewLabels, fcn_CarMesh3D_viewDimensions,
 %      fcn_CarMesh3D_viewOrientation, fcn_CarMesh3D_viewDetailLevels,
 %      fcn_CarMesh3D_viewOutline, fcn_CarMesh3D_reviewVehicle,
@@ -202,6 +203,15 @@ function [viewState, window] = fcn_CarMesh3D_main(vehicleInput, options)
 %   % * Open windows listed in Working\openWindows (W018, D006, Q134 A);
 %   %   % option OpenWindowsFolder; on opening, windows left listed by a
 %   %   % MATLAB that stopped (a crash) are reported in the hint line
+%
+% 2026_12_11 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_main
+%   % * "Wire the lamps" judged by what the files hold, not their times
+%   %   % (W022, D003): out of date only when the labels give a lamp unit
+%   %   % the lamp-functions file does not name, or the file names one the
+%   %   % labels no longer give; the status names them. Before, any label
+%   %   % save after the lamp functions' save marked it out of date (the
+%   %   % Fit: lamp functions 16:48:45, labels 16:48:53, nothing changed)
 
 % TO-DO:
 %
@@ -1772,19 +1782,40 @@ else
     [marks{6}, texts{6}] = fcn_INTERNAL_lampKinds(workFiles.MeshFile);
 end
 
-% 6 Lamp functions
+% 6 Lamp functions: current while the file names the lamp units the labels
+% give, no more and no fewer (W022, D003: by what the files hold, not
+% their times; a repaint that keeps every lamp leaves them current)
 if ~flagMesh
     marks{7} = 'cannotStart';
     texts{7} = 'Build the mesh first (step 4).';
 elseif isnan(lampTime)
     marks{7} = 'notDone';
     texts{7} = 'No lamp functions saved yet.';
-elseif lampTime < meshTime && ~isnan(labelsTime) && labelsTime > lampTime
-    marks{7} = 'outOfDate';
-    texts{7} = 'The labels changed after the lamp functions were saved.';
 else
-    marks{7} = 'done';
-    texts{7} = 'Lamp functions saved.';
+    [newUnits, goneUnits, flagKnown] = fcn_INTERNAL_lampUnitChanges(workFolder, ID);
+    if ~flagKnown
+        % (the units could not be found: the file times decide, as before)
+        if lampTime < meshTime && ~isnan(labelsTime) && labelsTime > lampTime
+            marks{7} = 'outOfDate';
+            texts{7} = 'The labels changed after the lamp functions were saved.';
+        else
+            marks{7} = 'done';
+            texts{7} = 'Lamp functions saved.';
+        end
+    elseif isempty(newUnits) && isempty(goneUnits)
+        marks{7} = 'done';
+        texts{7} = 'Lamp functions saved, for every lamp.';
+    else
+        parts = {};
+        if ~isempty(newUnits)
+            parts{end+1} = sprintf('new lamp(s) with no functions: %s', strjoin(newUnits, ', '));
+        end
+        if ~isempty(goneUnits)
+            parts{end+1} = sprintf('lamp(s) no longer in the labels: %s', strjoin(goneUnits, ', '));
+        end
+        marks{7} = 'outOfDate';
+        texts{7} = sprintf('The lamps changed: %s. Wire the lamps again and save.', strjoin(parts, '; '));
+    end
 end
 
 % 7 Checks (no mark of its own)
@@ -1822,6 +1853,50 @@ else
     texts{10} = sprintf('%d file(s) not committed.', numel(changed));
 end
 end % Ends fcn_INTERNAL_marks
+
+%% fcn_INTERNAL_lampUnitChanges
+function [newUnits, goneUnits, flagKnown] = fcn_INTERNAL_lampUnitChanges(workFolder, ID)
+% The lamp units the labels give that the lamp-functions file does not
+% name (newUnits), and the ones it names that the labels no longer give
+% (goneUnits), as the Wire the Lamps window finds them
+% (fcn_CarMesh3D_lampFunctions: its info.Added and info.Dropped). flagKnown
+% is false when they could not be found. Worked out once per state of the
+% files it reads (the labels, the raw mesh, the lamp functions), so the
+% window's many refreshes cost nothing more (W022).
+persistent kept
+if isempty(kept)
+    kept = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
+key = workFolder;
+for fileName = {sprintf('labelEdits_%s.mat', ID), sprintf('rawMesh_%s.mat', ID), sprintf('lampFunctions_%s.csv', ID)}
+    info = dir(fullfile(workFolder, fileName{1}));
+    if isscalar(info)
+        key = sprintf('%s|%s|%.10f|%d', key, fileName{1}, info.datenum, info.bytes);
+    else
+        key = sprintf('%s|%s|none', key, fileName{1});
+    end
+end
+if isKey(kept, key)
+    answer = kept(key);
+else
+    answer = struct('New', {{}}, 'Gone', {{}}, 'Known', false);
+    oldWarning = warning('off', 'CarMesh3D:lampFunctionsDropped');   % (said here, in the status)
+    try
+        [~, ~, unitInfo] = fcn_CarMesh3D_lampFunctions(workFolder, FigNum=-1);
+        answer = struct('New', {cellstr(unitInfo.Added)}, 'Gone', {cellstr(unitInfo.Dropped)}, 'Known', unitInfo.FromFile);
+    catch
+        % (not known: the caller falls back to the file times)
+    end
+    warning(oldWarning);
+    if kept.Count > 50
+        remove(kept, kept.keys);   % (a session's worth; never grows without end)
+    end
+    kept(key) = answer;
+end
+newUnits = reshape(answer.New, 1, []);
+goneUnits = reshape(answer.Gone, 1, []);
+flagKnown = answer.Known;
+end % Ends fcn_INTERNAL_lampUnitChanges
 
 %% fcn_INTERNAL_changedInputs
 function changedWords = fcn_INTERNAL_changedInputs(workFolder, vehicleFolder, ID, changed, meshTime, newestEdit)
