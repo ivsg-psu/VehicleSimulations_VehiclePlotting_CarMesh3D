@@ -1,12 +1,12 @@
 # Work queue: CarMesh3D   (updated 2026-12-15 01:58)
-Next IDs: Q140 · S001 · W024 · D008 · T117 · B002 · L001 · R001
+Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 <!-- Kit v0.9. Read at session start by the startup hook: it shows each card's title, Status, Next by, Next and Waits on, and the other sections down to "Item notes". Claude updates the ID ledger in the same edit that assigns an ID. Moved here 2026-12-02 from the chat session's queue when CarMesh3D moved to Claude Code; Q and T numbers continue from Q120 and T114b. Redrawn 2026-12-11 03:00 as the kit's priorities list; converted 2026-12-15 01:58 to cards (skill session-handoff, cards.md section 4): the old lines are kept under "Item notes". -->
 
 ## Goals
-*Drafted by Claude 2026-12-15 01:58 from the open items; asked as Q139. The `(draft)` marks come off when Sean answers.*
-- **G1 (draft) Sean, and later a student, can take a downloaded vehicle model to a finished, checked CarMesh3D vehicle through the main window, and every mark and step on the way tells the truth.** Done when: the end-to-end practice run (T110) and the Fit's end-to-end run on the real Fit pass with nothing Sean has to work around.
-- **G2 (draft) Every saved vehicle mesh is right and stays right: faces point outward, glass and lamps cannot be mistaken for each other, and what the user wrote into an edit is kept.** Done when: the Fit's built mesh has no face the build turns back against the user's flips, odd glass has its own colour, and a save keeps the names the user wrote.
-- **G3 (draft) The project's rules and way of working each live in one current place, so a new session or student can follow them.** Done when: the GUI lessons are in the GUI rules and naming table, the old notes files are gone, and the dev-folder pattern is decided and written in `CLAUDE.md`.
+*Drafted by Claude 2026-12-15 01:58 from the open items; Sean kept them as written (Q139 A, 02:03; D008).*
+- **G1 Sean, and later a student, can take a downloaded vehicle model to a finished, checked CarMesh3D vehicle through the main window, and every mark and step on the way tells the truth.** Done when: the end-to-end practice run (T110) and the Fit's end-to-end run on the real Fit pass with nothing Sean has to work around.
+- **G2 Every saved vehicle mesh is right and stays right: faces point outward, glass and lamps cannot be mistaken for each other, and what the user wrote into an edit is kept.** Done when: the Fit's built mesh has no face the build turns back against the user's flips, odd glass has its own colour, and a save keeps the names the user wrote.
+- **G3 The project's rules and way of working each live in one current place, so a new session or student can follow them.** Done when: the GUI lessons are in the GUI rules and naming table, the old notes files are gone, and the dev-folder pattern is decided and written in `CLAUDE.md`.
 
 ## Names
 - **The Fit**: the Honda Fit in `Data/`, the first finished vehicle; the test and example vehicle.
@@ -316,7 +316,6 @@ Next IDs: Q140 · S001 · W024 · D008 · T117 · B002 · L001 · R001
 *Only what is still undecided or untested; answered items come off as soon as they are read. A BUG answer closes the test and the fix moves to Details or Bugs.*
 ### Questions
 *Self-contained: files, items, options (recommended first), what each leads to. Full text of every open Q and T: the answer queue (`Project_CarMesh3D\answerQueue\openItems.json`; snapshot `Project_CarMesh3D\Documents\Claude\open_items_snapshot_2026_12_02.json`). None is changed, closed or renumbered without Sean's permission (Sean, 12-02 01:41).*
-- Q139 (12-15 01:58, the card conversion, asked in the chat): are the three draft goals G1 to G3 at the top of this file right? A yes, take off the (draft) marks (recommended); B Sean rewrites them; C Claude redrafts after Sean's notes.
 - Q123 (12-08 04:44, W002): which marks the main window's ladder shows, so a green check always means a gate passed? A green only for a gate's Yes, a done action a gray dot (recommended); B no action marks; C an action's check green only once its gate passed. Sheet: `Project_CarMesh3D\scratch\Q123_ladderMarks_sheet.html`. Default A built while Sean was away and now in `main` (still open: his answer stands).
 - Q124 (12-08 04:44, W005): may Claude apply the drafted edits (`Project_CarMesh3D\scratch\W005_draft_edits.md`) to the GUI rules file and the naming table? A yes, apply now (recommended); B Sean reads the draft first; C keep the table's C8, add the agreed C8 as C10.
 - Q125 (12-08 17:00, asked in the chat): `answerQueue\answers.jsonl` has no answer after 2026-11-30 11:00, though T110-T115, Q120, Q123 and Q124 are open in `openItems.json`. Is the window open and writing to that folder? **Answered A (12-08 17:0x).** Result (12-09 01:00): the screenshot could not show MATLAB's windows (they belong to `matlab.exe`, which is not the granted "MATLAB R2025b"); Sean declined access to `matlab.exe`. Still unknown whether the window is open: Sean to check. (Since W018, a window opened after the 12-10 merge lists itself in `Working\openWindows`.)

@@ -46,3 +46,7 @@ Affects: W018, the CarMesh3D windows, `zz_deploy_shell`.
 CarMesh3D_2026_12_10_alpha is a full release, not marked "pre-release" on GitHub, so installers that ask for the latest release find it.
 Why (Sean, 17:09): "Did not set it for a pre-release just because the only repo ingesting it right now is the animator."
 Affects: W019, REQ_AnimateCar3D_W003. If another repo starts installing CarMesh3D, it gets this alpha as the latest release until a later one.
+
+## D008 · 2026-12-15 02:03 ET · Sean Brennan
+The project's goals are G1-G3 as Claude drafted them at the card conversion (2026-12-15 01:58): G1 a downloaded model becomes a finished, checked vehicle through the main window, every mark telling the truth; G2 every saved mesh is right and stays right; G3 the rules and way of working each live in one current place. ← Q139 A ("yes, keep them").
+Affects: every card in `work_queue.md` names one of these goals.
