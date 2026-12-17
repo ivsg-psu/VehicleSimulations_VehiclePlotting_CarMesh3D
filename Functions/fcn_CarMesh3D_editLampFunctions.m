@@ -130,6 +130,14 @@ function [lampFunctions, editor] = fcn_CarMesh3D_editLampFunctions(vehicleInput,
 % - In fcn_CarMesh3D_editLampFunctions
 %   % * The window, built hidden and shown later, is listed as open in
 %   %   % Working\openWindows when shown (FlagTrack; W018, D006)
+%
+% 2026_12_17 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_CarMesh3D_editLampFunctions
+%   % * B002: the matrix panel's SizeChangedFcn could run while the panel
+%   %   % was still being made (in a visible window, such as inside the
+%   %   % painter), before contentPanel existed: "Unrecognized function or
+%   %   % variable 'contentPanel'". contentPanel now starts empty, so the
+%   %   % guard in drawContent returns
 
 % TO-DO:
 %
@@ -342,6 +350,10 @@ columnSlider = uislider(sliderGrid, 'Limits', [0 1], 'Value', 0, 'MajorTicks', [
     'ValueChangingFcn', @(~,event) setColumnOffset(event.Value), 'ValueChangedFcn', @(source,~) setColumnOffset(source.Value));
 uibutton(sliderGrid, 'Text', char(9654), 'Tag', 'lampColumnsRight', 'Tooltip', 'Signals to the right (..., Reflectors)', ...
     'ButtonPushedFcn', @(~,~) stepColumns(1));
+% (B002: in a visible window MATLAB can call the SizeChangedFcn below while
+% the panel is still being made, before this line has assigned it; starting
+% it empty lets drawContent's guard return instead of erroring)
+contentPanel = [];
 contentPanel = uipanel(frameGrid, 'BorderType', 'none', 'BackgroundColor', [1 1 1], 'Tag', 'lampContent', ...
     'AutoResizeChildren', 'off', 'SizeChangedFcn', @(~,~) drawContent());
 % (the clicked cell's source, under the matrix, shown when the vehicle has

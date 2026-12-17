@@ -1,8 +1,9 @@
 function fcn_DebugTools_autoInstallRepos(...
 	dependencyURLs, dependencySubfolders, varargin)
-%% FCN_DEBUGTOOLS_AUTOINSTALLREPOS - MATLAB package installer from URL
+%% fcn_DebugTools_autoInstallRepos
+% MATLAB package installer from URL
 %
-% FCN_DEBUGTOOLS_AUTOINSTALLREPOS automatically installs GitHub repos. Each
+% fcn_DebugTools_autoInstallRepos automatically installs GitHub repos. Each
 % repo is specified by a URL pointing to the GitHub site.
 %
 % For each repo, GitHub is queried to determine the latest version of that
@@ -108,6 +109,8 @@ function fcn_DebugTools_autoInstallRepos(...
 %
 % This function was written on 2023_01_23 by S. Brennan
 % Questions or comments? sbrennan@psu.edu
+%
+% IVSG template: function v1.0 (2026-11-29)
 
 % REVISION HISTORY:
 %
@@ -294,6 +297,60 @@ function fcn_DebugTools_autoInstallRepos(...
 % - In fcn_DebugTools_autoInstallRepos
 %   % * thisInstallerRelease set to DebugTools_2026_12_08 for the release
 %   %   % (no other change to the installer in this release)
+%
+% 2026_12_08 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos (W027 a)
+%   % * Four internal functions now close with the template's comment,
+%   %   % "end % Ends fcn_INTERNAL_<name>": installDependencies,
+%   %   % isThisComputerOnline, findLatestGitHubRelease,
+%   %   % addSubdirectoriesToPath. Comments only; no change to the code.
+%   % * thisInstallerRelease set to DebugTools_2026_12_08b for the release
+%
+% 2026_12_08 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos
+%   % * thisInstallerRelease set to DebugTools_2026_12_08c for the release
+%   %   % of W026 C and W044 (checkInputsToFunctions). No other change
+%
+% 2026_12_08 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos (W042)
+%   % * Header: the title line names the file exactly (it was in capital
+%   %   % letters), and the "IVSG template: function v1.0" line is added.
+%   %   % No change to the code
+%
+% 2026_12_09 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos
+%   % * thisInstallerRelease set to DebugTools_2026_12_09 for the release
+%   %   % of B020, W042 and W043. No other change
+%
+% 2026_12_10 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos
+%   % * thisInstallerRelease set to DebugTools_2026_12_11 for the release
+%   %   % of W048 (first set to 2026_12_10; the release was made after
+%   %   % midnight, so it carries the next day's date, Q124). No other change
+%
+% 2026_12_11 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos (W039, Q128)
+%   % * Three line-level %#ok<NASGU> pragmas taken out of the INTERNAL copy
+%   %   % of isThisComputerOnline: the file-wide %#ok<*NASGU> already
+%   %   % covers them, and Code Analyzer reported them as no longer needed.
+%   %   % No change to the code
+%
+% 2026_12_12 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos (W051)
+%   % * thisInstallerRelease set to DebugTools_2026_12_12, the release of
+%   %   % W051, W045 and W039. No other change
+%   % * thisInstallerRelease set to DebugTools_2026_12_12b for the release
+%   %   % of W054 (a document taken out of the repo). No other change
+%
+% 2026_12_14 by Sean Brennan, sbrennan@psu.edu (drafted with Claude)
+% - In fcn_DebugTools_autoInstallRepos (W061, VertexSkeleton request W027)
+%   % * The global flag's name, built from the repo's folder name, is made
+%   %   % a valid MATLAB name with matlab.lang.makeValidName. A folder
+%   %   % name with hyphens (a fresh "git clone" of an IVSG repo) stopped
+%   %   % the installer with "Invalid use of operator"
+%   % * The same change in the INTERNAL copy of installDependencies
+%   % * thisInstallerRelease set to DebugTools_2026_12_14 for the release
+%   %   % of W061 and W060
 
 % TO-DO:
 % - (Done in W012, 2026_12_04: the libraries each dependency needs are
@@ -406,7 +463,11 @@ while keepGoing
 end
 dependency_name = shorterPath;
 
-flag_varname = upper(cat(2,'flag_',dependency_name,'_Folders_Initialized'));
+% The folder name may hold characters a MATLAB name cannot (a fresh "git
+% clone" of an IVSG repo gives a folder with hyphens in its name), so make
+% the flag name valid: makeValidName turns such characters into
+% underscores and shortens a name longer than namelengthmax (W061).
+flag_varname = matlab.lang.makeValidName(upper(cat(2,'flag_',dependency_name,'_Folders_Initialized')));
 
 % Make the variable global
 eval(sprintf('global %s',flag_varname));
@@ -463,7 +524,7 @@ flag_runningInsideDebugTools = 2==exist(fullfile(root_directory_name,'Functions'
 % copy of this installer (for example, a repo's Installer folder) see that
 % a NEWER DebugTools has been installed, and hand the rest of the work to
 % that newer installer in the same run (see "Hand off" below).
-thisInstallerRelease = 'DebugTools_2026_12_08';
+thisInstallerRelease = 'DebugTools_2026_12_14';
 
 % EDIT HERE: when GitHub says fewer than this many API requests are left
 % this hour (for this network address, shared by everyone on it), the
@@ -1115,8 +1176,9 @@ end
 
 %% Set the global variable - need this for input checking
 % Create a variable name for our flag. Stylistically, global variables are
-% usually all caps.
-flag_varname = upper(cat(2,'flag_',dependency_name,'_Folders_Initialized'));
+% usually all caps. makeValidName keeps the name valid whatever the
+% release is called (W061).
+flag_varname = matlab.lang.makeValidName(upper(cat(2,'flag_',dependency_name,'_Folders_Initialized')));
 
 % Make the variable global
 eval(sprintf('global %s',flag_varname));
@@ -1387,7 +1449,7 @@ if flag_do_debug
 	fprintf(1,'ENDING function: %s, in file: %s\n\n',st(1).name,st(1).file);
 end
 
-end % Ends function fcn_INTERNAL_installDependencies
+end % Ends fcn_INTERNAL_installDependencies
 
 
 %% fcn_INTERNAL_confirmDebugToolsIsFirstOnInstallList
@@ -2061,9 +2123,9 @@ end
 if flag_do_debug
     st = dbstack; %#ok<*UNRCH>
     fprintf(1,'STARTING function: %s, in file: %s\n',st(1).name,st(1).file);
-    debug_figNum = 999978; %#ok<NASGU>
+    debug_figNum = 999978;
 else
-    debug_figNum = []; %#ok<NASGU>
+    debug_figNum = [];
 end
 
 %% check input arguments
@@ -2119,7 +2181,7 @@ flag_do_plots = 0; % Default is to NOT show plots
 if (0==flag_max_speed) && (MAX_NARGIN == nargin) 
     temp = varargin{end};
     if ~isempty(temp)
-        figNum = temp; %#ok<NASGU>
+        figNum = temp;
         flag_do_plots = 1;
     end
 end
@@ -2267,7 +2329,7 @@ if flag_do_debug
     fprintf(1,'ENDING function: %s, in file: %s\n\n',st(1).name,st(1).file);
 end
 
-end % Ends isThisComputerOnline function
+end % Ends fcn_INTERNAL_isThisComputerOnline
 
 
 
@@ -2587,7 +2649,7 @@ if flag_do_debug
 end
 
 
-end % Ends the function fcn_INTERNAL_findLatestGitHubRelease
+end % Ends fcn_INTERNAL_findLatestGitHubRelease
 
 %% fcn_INTERNAL_tagFromReleasesPage
 function latestReleaseStruct = fcn_INTERNAL_tagFromReleasesPage(owner, repo)
@@ -2824,5 +2886,5 @@ if flag_do_debug
     fprintf(1,'ENDING function: %s, in file: %s\n\n',st(1).name,st(1).file); 
 end
 
-end % Ends the function fcn_INTERNAL_addSubdirectoriesToPath
+end % Ends fcn_INTERNAL_addSubdirectoriesToPath
 

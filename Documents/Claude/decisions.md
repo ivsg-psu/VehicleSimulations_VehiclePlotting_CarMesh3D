@@ -50,3 +50,17 @@ Affects: W019, REQ_AnimateCar3D_W003. If another repo starts installing CarMesh3
 ## D008 · 2026-12-15 02:03 ET · Sean Brennan
 The project's goals are G1-G3 as Claude drafted them at the card conversion (2026-12-15 01:58): G1 a downloaded model becomes a finished, checked vehicle through the main window, every mark telling the truth; G2 every saved mesh is right and stays right; G3 the rules and way of working each live in one current place. ← Q139 A ("yes, keep them").
 Affects: every card in `work_queue.md` names one of these goals.
+
+## D009 · 2026-12-17 02:47 ET · Sean Brennan
+Testing moves from T-steps through the main window to working examples, one panel at a time: each panel is made to work as intended standalone (opened alone on a demo copy of the Fit, used as a real job; Claude's code tests check the details), and the main window is tested only for how it gates the move into each panel. The answer queue is cleared: T110-T116, Q120, Q123, Q124 and Q136 are closed as stale (Q124's default A, apply the drafted doc edits, is applied); Q140 and Q141 stay. The first walk is "Mark lamps and glass".  ← Q142 A, Q143 A
+Why (Sean, 02:45): items "from tasking assigned three weeks ago" are "so far out of Sean's context that it's essentially a new start", and "it's also unclear how many of these are still concerns"; "we should go through the menu increasingly with working examples and not test cases. It's working well enough it seems that we're trying to polish it more than foundationally fix it." "Conceptually, the correct way to do this is to make sure that every single panel works as intended and standalone. We should only have to go back to the main menu to test how transitions from the main menu into subpanels are being correctly or incorrectly gated."
+Affects: the work queue's cards #1-#3, #8, #13-#18 (closed or changed); how T-steps are written from now on; W005 (Q124 A).
+
+## D010 · 2026-12-17 02:47 ET · Sean Brennan
+The 4 faces that became glass on the Fit after gate 1's Yes (12-08) are a slip: Claude puts them back (the 2 nose faces to trim, the 2 headlamp faces to light) in the Fit's working copy, and Sean then looks and answers the gate again.  ← Q141 A
+Affects: W025, `Data/BodyStyles/Hatchback/2009_Honda_Fit_Sport/labelEdits_2009_Honda_Fit_Sport.mat` (through the working copy).
+
+## D011 · 2026-12-17 02:48 ET · Sean Brennan
+In the main window, a gate that has not passed (unanswered, out of date or failed) holds everything below it: the implied gates below show gray "not checked", and the top bar and "n of 6 checks passed" count only down to it.  ← Q140 A
+Why: from Sean's T110 note (12-17 1:59 AM): "The sequencing (top to bottom) implies to Sean that any red item at top will automatically clear items below it. E.g., red items are always required 'next' items."
+Affects: W002 (card #3), `fcn_CarMesh3D_main`; refines D004 (an implied gate now also needs every gate above it passed).

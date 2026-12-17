@@ -1,5 +1,5 @@
-# Work queue: CarMesh3D   (updated 2026-12-15 01:58)
-Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
+# Work queue: CarMesh3D   (updated 2026-12-17 06:35)
+Next IDs: Q144 · S001 · W029 · D012 · T118 · B003 · L001 · R001
 <!-- Kit v0.9. Read at session start by the startup hook: it shows each card's title, Status, Next by, Next and Waits on, and the other sections down to "Item notes". Claude updates the ID ledger in the same edit that assigns an ID. Moved here 2026-12-02 from the chat session's queue when CarMesh3D moved to Claude Code; Q and T numbers continue from Q120 and T114b. Redrawn 2026-12-11 03:00 as the kit's priorities list; converted 2026-12-15 01:58 to cards (skill session-handoff, cards.md section 4): the old lines are kept under "Item notes". -->
 
 ## Goals
@@ -21,57 +21,73 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **Answer queue**: the window where Sean answers Claude's questions and test steps (`zzPostItem`, `Project_CarMesh3D\answerQueue`).
 
 ## Priorities
-*As of: 2026-12-15 01:58*
+*As of: 2026-12-17 02:50. Testing is now one panel at a time with working examples (D009, Q142 A): no T-steps through the main window; the main window is tested only for its gating.*
 
-### #1 Sean has confirmed the main window's implied gates and marks on a copy of the Fit
-*Built and merged in PR #4 (12-10) and in both alpha releases. Left: Sean runs the test step and judges what he sees.*
+### #1 The Fit's "Are lamps and glass labeled?" answer is kept while its labels are unchanged
+*The gate was right: label edits saved after Sean's 12-08 Yes turned 4 faces glass. Sean: put them back (Q141 A, D010).*
+- **Status:** Now
+- **Goal:** G2
+- **What:** the 2 nose faces back to trim and the 2 headlamp faces back to light, in the Fit's working copy; then Sean looks and answers gate 1 again.
+- **Why:** the 4 faces are a slip (D010) and are the gate's 4 "odd glass" faces.
+- **How:** find how label edits are stored, change the 4 faces on a demo copy first and check (odd glass 0, fingerprint as at Sean's Yes), then the same in the working copy, which Sean commits from the main window.
+- **Found (12-17 02:12, `Project_CarMesh3D\scratch\claudeRun_W025_probe.m`, `_probe2.m`; logs `W025_probe_log.txt`, `W025_probe2_log.txt`):** the saved fingerprint matches today's mesh with the label edits from before git `5009274`. Timeline 12-08: gate Yes 16:19; commit 16:30 (no label edits); face directions Yes 16:42; V&V approved 16:50; commit 16:51 with new label edits (4 faces to glass: 2 trim at x 3.356 m z 0.571 m, 2 headlamp at x 2.903 m y ±0.618 m z 0.723 m; 14 body to trim). No "label edits saved" line in the mesh history for that save.
+- **Done in the working copy (12-17 02:55):** edit 13 ("review: painted glass (2 faces)", the 2 headlamp faces) replaced by an edit making the 2 nose faces trim (the nose faces' old trim edit was dropped by the 12-08 save; W017's lost paint). Tested first on demo copies (`claudeRun_W025_fixDemo2.m`; log `W025_fixDemo2_log.txt`): 4 faces as at the Yes, 0 other faces changed, odd glass 0. Applied by `claudeRun_W025_applyWorking.m` (guards: no window open, working edits equal the committed 13; backup `Project_CarMesh3D\scratch\W025_backup`; a mesh-history line added): gate 1 passes on the working copy and its fingerprint equals the one saved with Sean's Yes, so the Yes counts again.
+- **Then:** the Mark-lamps-and-glass walk (#2) starts from the fixed labels.
+- **Next by:** Sean
+- **Next:** Sean opens the Fit in the main window (choose Resume), checks gate 1 reads "you answered Yes", rebuilds if asked, and saves to the library; Claude then commits the Fit's files on the `claude/` branch.
+- **Sean's part:** Light: about 10 min, plus a build.
+- **Duration:** Claude 15 min
+- **Can start:** now
+- **As of:** 2026-12-17 02:55
+- **ID:** W025
+
+### #2 "Mark lamps and glass" works as intended standalone, used as a real job
+*The first panel walk under D009 (Q143 A).*
 - **Status:** Now
 - **Goal:** G1
-- **What:** Sean opens the main window on a temporary copy of the Fit and judges how the ladder shows passed gates, implied gates ("Yes (implied)") and done steps.
-- **Why:** a green check must mean a gate passed; before, a saved file alone showed green, and the Build, Name each lamp, Wire and Review rows misled.
-- **How:** the T-step in the answer queue; Sean's MATLAB runs the new code only after `clear functions` or a restart.
-- **Then:** on a pass, Claude closes this and, with Sean's answer to Q123, the ladder-marks card (#2); on a bug, Claude fixes it.
+- **What:** Sean opens the panel alone on a demo copy of the Fit with one command and uses it for a real job; Claude's code tests check its details without the main window.
+- **Why:** each panel must work standalone; the main window is then tested only for gating (D009).
+- **How:** Claude first runs the panel's own test script and reads what it covers; then one short working-example item for Sean. The odd-glass colour (W007) is judged here.
+- **Then:** the next panel in ladder order: Turn faces outward.
 - **Next by:** Sean
-- **Next:** Sean runs T116 from the answer queue.
-- **Sean's part:** Light: one window run, about 10 min.
-- **Duration:** Claude 10 min, Sean 10 min (estimate)
+- **Next:** Sean reruns T117 from the answer queue (the painter alone on a throwaway copy of the fixed working copy). Its first two runs (03:23, 03:24) stopped on B002, whose fix was deployed 12-17 05:41; this rerun also checks B002. Claude has not yet run the painter's own test script for this walk.
+- **Sean's part:** Light: one panel, about 15 min.
+- **Duration:** Claude 1 h, Sean 15 min
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T116
+- **As of:** 2026-12-17 02:55
+- **ID:** W026
 
-### #2 A green check on the main window's ladder always means a gate passed
-*Built on Q123's default A (a done step shows a gray dot) while Sean was away, and merged in PR #4. Left: Sean's answer to Q123 and his run of T116.*
+### #3 A green check on the main window's ladder always means a gate passed
+*Q123 closed as stale (Q142 A); its default A (a done step shows a gray dot) is in `main`. Sean answered Q140 A (D011): a gate that has not passed holds everything below it.*
 - **Status:** Now
 - **Goal:** G1
-- **What:** the ladder shows green only for a gate Sean passed; a step whose file is saved shows a gray dot; Help names both marks.
-- **Why:** one green check for both "a file was saved" and "a gate passed" misled Sean in the 11-30 practice run.
-- **How:** done in `fcn_CarMesh3D_main` (its marks and their style); if Sean picks B or C, Claude redoes it from the backup in `shell_dev`.
-- **Then:** Claude closes it on Q123 A and a T116 pass, or reworks it on B or C.
-- **Next by:** Sean
-- **Next:** Sean answers Q123 (which marks the ladder shows).
-- **Sean's part:** Light: one question and the T116 run, about 5 min beyond T116.
-- **Duration:** Claude 0 to 60 min (60 only on B or C), Sean 5 min
+- **What:** while a gate has not passed (unanswered, out of date or failed), the implied gates below show gray "not checked", and the top bar and "n of 6 checks passed" count only down to it; an out-of-date gate is not drawn as plain "check next".
+- **Why:** Sean read the ladder top to bottom in T110's note (12-17 1:59 AM): red at the top should hold everything below; the Fit showed green under a stale gate, and V&V was approved while gate 1 was stale.
+- **How:** in `fcn_CarMesh3D_main` (implied gates, about line 660; "check next", about line 750), with a code test of the gate logic over file states (D009: gating is what the main window is tested for).
+- **Then:** Sean checks the transitions once, on a demo copy.
+- **Next by:** Claude
+- **Next:** Claude builds it with the code test.
+- **Duration:** Claude 2 h
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
+- **As of:** 2026-12-17 02:50
 - **ID:** W002
 
-### #3 The GUI lessons and naming rules live in the GUI rules file and the naming table, and nothing points to the old notes
-*Claude drafted the edits on 12-08. Left: Sean's OK (Q124), then Claude applies them.*
+### #4 The GUI lessons and naming rules live in the GUI rules file and the naming table, and nothing points to the old notes
+*Claude drafted the edits on 12-08. Sean's OK: Q124 closed with its default A applied (Q142 A, D009).*
 - **Status:** Now
 - **Goal:** G3
 - **What:** move the MATLAB and GUI lessons into section G of the GUI rules, naming rules C5 to C9 and E1 to E3 into the naming table, and fix rule G7's pointer to the old `claude/how_we_work.md`.
 - **Why:** one fact, one home: the lessons sit in an old notes file that no session reads at start.
 - **How:** apply `Project_CarMesh3D\scratch\W005_draft_edits.md`; design files are written only after Sean says DONE EDITING.
 - **Then:** Claude runs `fcn_CarMesh3D_checkNames` and asks Sean to merge.
-- **Next by:** Sean
-- **Next:** Sean answers Q124 (apply the drafted edits now, or read them first).
-- **Sean's part:** Light: one answer, or a read of the draft (about 15 min).
-- **Duration:** Claude 30 min, Sean 5 to 15 min
+- **Next by:** Claude
+- **Next:** Claude applies the drafted edits (records only), when Sean is away.
+- **Duration:** Claude 30 min
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
+- **As of:** 2026-12-17 02:50
 - **ID:** W005
 
-### #4 Sean has chosen how Claude develops the main window: a dev folder plus deploy, or the `claude/` branch in the repo
+### #5 Sean has chosen how Claude develops the main window: a dev folder plus deploy, or the `claude/` branch in the repo
 *Today Claude builds in `shell_dev` and deploys with `zz_deploy_shell`. Left: Sean's choice, then the rule written down.*
 - **Status:** Now
 - **Goal:** G3
@@ -87,7 +103,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W006
 
-### #5 The "View" window opens the Labels viewer with photos off and the turning bar hidden
+### #6 The "View" window opens the Labels viewer with photos off and the turning bar hidden
 *Not built. `fcn_CarMesh3D_viewLabels` has no option yet for either, and which control "the turning bar" is was never written down.*
 - **Status:** Blocked
 - **Goal:** G1
@@ -104,7 +120,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W003
 
-### #6 Turn Faces Outward leaves no face red after the suggested flips
+### #7 Turn Faces Outward leaves no face red after the suggested flips
 *Sean saw red wheel-arch faces after the flips (picture, 11-30 10:55; bug B001). Claude's probes on the Fit (12-11) did not reproduce it. Left: Sean says whether he still sees it, and on which vehicle.*
 - **Status:** Now
 - **Goal:** G2
@@ -120,7 +136,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W010
 
-### #7 The build turns no face back against the user's saved flips
+### #8 The build turns no face back against the user's saved flips
 *The Fit's built mesh has 126 rear faces pointing in: 120 the window cannot judge (it shows them gray), and 6 lamp faces the build turns back because it replays the saved flips before the overlay lift. Left: Sean picks the fix (Q137), then Claude builds and tests it.*
 - **Status:** Now
 - **Goal:** G2
@@ -136,8 +152,8 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W023
 
-### #8 Glass in an odd place is drawn in a colour that cannot be mistaken for a lamp
-*Today's orange is nearly the turn-signal colour; pure red is nearly the tail/brake colour. Claude made a comparison sheet (`Documents/Review_CarMesh3D_W007_OddGlassColour.md`). Left: Sean's pick (Q136), then a small code change.*
+### #9 Glass in an odd place is drawn in a colour that cannot be mistaken for a lamp
+*Today's orange is nearly the turn-signal colour; pure red is nearly the tail/brake colour. Claude made a comparison sheet (`Documents/Review_CarMesh3D_W007_OddGlassColour.md`). Q136 closed as stale (Q142 A): the colour is judged in the Mark-lamps-and-glass walk (#2).*
 - **Status:** Now
 - **Goal:** G2
 - **What:** the Validate Import pictures draw odd glass in a colour, or colour plus outline, unlike any lamp label.
@@ -145,14 +161,15 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **How:** change the colour in `fcn_CarMesh3D_assess_lampsAndGlass` (two lines) as Sean picks.
 - **Then:** Claude tests it; Sean sees it in the next Validate Import.
 - **Next by:** Sean
-- **Next:** Sean answers Q136.
-- **Sean's part:** Light: a look at the sheet and one answer, about 5 min.
-- **Duration:** Claude 1 h, Sean 5 min
-- **Can start:** now
-- **As of:** 2026-12-15 01:58
+- **Next:** Sean judges the odd-glass colour during the Mark-lamps-and-glass walk (#2).
+- **Sean's part:** Light: part of the walk.
+- **Duration:** Claude 1 h
+- **Can start:** with #2
+- **Waits on:** #2 (W026).
+- **As of:** 2026-12-17 02:50
 - **ID:** W007
 
-### #9 The painter keeps a name or note the user wrote into a paint edit
+### #10 The painter keeps a name or note the user wrote into a paint edit
 *On Save, the painter renames every paint edit "review: painted <label>", so the 11-30 note on the Honda badge was lost at the 12-08 save. Left: Sean picks how (Q138).*
 - **Status:** Now
 - **Goal:** G2
@@ -168,7 +185,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W009
 
-### #10 Two old notes files are in the Recycle Bin
+### #11 Two old notes files are in the Recycle Bin
 *`Project_CarMesh3D\how_we_work.md` (11-22) is on `delete_ready.txt`; the tracked `Documents/work queue.md` (11-24) needs a `git rm`. Left: Sean's review and OK.*
 - **Status:** Now
 - **Goal:** G3
@@ -184,7 +201,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W011
 
-### #11 Sean has decided whether the Fit's lost review paint goes back
+### #12 Sean has decided whether the Fit's lost review paint goes back
 *36 faces of review paint (badge trim, side markers, door-handle trim) were lost at the 12-08 save, pictured in `Documents/Review_CarMesh3D_Q130_FitReviewPaint.md`. Sean parked it on 12-10: the change is nearly invisible.*
 - **Status:** Now
 - **Goal:** G2
@@ -200,7 +217,7 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W017
 
-### #12 The main window gains a layout picker, copy buttons, the checks after gate 2 and the lamp-functions changes
+### #13 The main window gains a layout picker, copy buttons, the checks after gate 2 and the lamp-functions changes
 *A bundle of five requests from 11-30; none started. Left: Sean says which part comes first.*
 - **Status:** Now
 - **Goal:** G1
@@ -216,126 +233,62 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
 - **As of:** 2026-12-15 01:58
 - **ID:** W008
 
-### #13 Sean has judged the painter's save question
-*In `main` since PR #4. Left: Sean judges it.*
+### #14 The approved-folders list names every folder the rules send Claude to
+*Found by the G5-P3 first-start check B4, 2026-12-17 01:44.*
 - **Status:** Now
-- **Goal:** G1
-- **What:** the painter's question on closing (Revert to start, Save): its wording, the order of the choices, the default.
-- **Why:** a wrong default loses paint; that is how the 12-08 save went.
-- **How:** the T-step in the answer queue.
-- **Then:** Claude fixes what Sean finds, or closes it.
+- **Goal:** G3
+- **What:** `CLAUDE.local.md`'s approved list leaves out folders the rules send Claude to: the shared requests folder `C:\Users\snb10\Desktop\Claude\Requests` (skill change-requests, CLAUDE.md "Related repos"), the kit folder `C:\Users\snb10\Desktop\Claude\Project_Kit` (session_markers.json, read only) and `C:\Users\snb10\.claude` (settings.json and settings_explained.json, read only).
+- **Why:** skill folder-access allows only listed folders; a rule that needs an unlisted one cannot be followed safely.
+- **How:** Sean adds the lines he approves (only the user adds to this list); Claude does not use these folders until then.
 - **Next by:** Sean
-- **Next:** Sean runs T115 from the answer queue.
-- **Sean's part:** Light: about 5 min.
-- **Duration:** Claude 10 min, Sean 5 min
+- **Next:** Sean says which of the three folders to add to `CLAUDE.local.md`, and with what access.
+- **Duration:** Sean 2 min
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T115
+- **As of:** 2026-12-17 01:44
+- **ID:** W024
 
-### #14 Faces saved in Turn Faces Outward carry into Build, and Build shows its progress box
-*Posted 11-30 11:58, after the save-question fix. Left: Sean's run.*
-- **Status:** Now
-- **Goal:** G1
-- **What:** save faces with the new question in Turn Faces Outward, then Build, and watch its progress box.
-- **Why:** the 11-30 practice run stopped at Build (T110); this checks the fix end to end.
-- **How:** the T-step in the answer queue.
-- **Then:** on a pass, the practice run (#18) can continue past Build.
-- **Next by:** Sean
-- **Next:** Sean runs T114b from the answer queue.
-- **Sean's part:** Heavy: a build run, about 20 min.
-- **Duration:** Claude 10 min, Sean 20 min
-- **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T114b
-
-### #15 Sean has said whether the global "turn all together" switch is still wanted
-*Turning viewers together was built per window. Left: Sean's judgement.*
-- **Status:** Now
-- **Goal:** G1
-- **What:** try turning several viewers together and say whether one global switch is still wanted.
-- **Why:** the answer decides one part of the layout bundle (#12).
-- **How:** the T-step in the answer queue.
-- **Then:** Claude adds or drops that part of #12.
-- **Next by:** Sean
-- **Next:** Sean runs T113 from the answer queue.
-- **Sean's part:** Heavy: several windows open, about 15 min.
-- **Duration:** Claude 5 min, Sean 15 min
-- **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T113
-
-### #16 Sean has said whether odd glass shown orange is a note or a stop
-*Validate Import marks odd glass but goes on. Left: Sean's judgement.*
+### #15 A label edit can never pick every face by accident
+*Found in W025 (12-17): taking the only 2 points out of an edit left it with no filter, and `fcn_CarMesh3D_editLabels` then applied it to every face (the whole Fit turned glass, on a demo copy only).*
 - **Status:** Now
 - **Goal:** G2
-- **What:** whether odd glass only marks the picture (a note) or stops the import until fixed (a stop).
-- **Why:** odd glass is usually a labelling slip; a stop catches it, but slows every import.
-- **How:** the T-step in the answer queue; its colour is #8's question.
-- **Then:** Claude builds the stop if Sean wants it.
-- **Next by:** Sean
-- **Next:** Sean runs T112 from the answer queue.
-- **Sean's part:** Heavy: an import run, about 15 min.
-- **Duration:** Claude 5 min to 1 h, Sean 15 min
+- **What:** an edit with no picking filter left (empty Points, FaceIndices, Region, Material, Group, CurrentPart) picks no face, or is refused with a clear error; the painter never saves one.
+- **Why:** one emptied edit silently relabels the whole mesh.
+- **How:** a guard in `fcn_CarMesh3D_editLabels` with a test case; check whether the painter can save an edit with its points removed.
+- **Next by:** Claude
+- **Next:** Claude writes the failing test, then the guard.
+- **Duration:** Claude 1 h
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T112
+- **As of:** 2026-12-17 02:55
+- **ID:** W027
 
-### #17 Sean has judged the windows' arrangement, round 2
-*Built after round 1's comments. Left: Sean's judgement.*
+### #16 The mesh with saved label edits does not depend on file times
+*Found in W025 (12-17): `fcn_CarMesh3D_meshWithLabelEdits` uses the stage-1 cache plus the edits only when the edits file is newer than the mesh file; a git checkout can write both in the same second (the Fit's are both 12-10 13:32:58), and then the mesh file wins. For the Fit today both give the same labels (probe3).*
 - **Status:** Now
-- **Goal:** G1
-- **What:** Arrange places windows edge to edge; one of each viewer but Labels; the thin headlamp icon; photos Off and On.
-- **Why:** the windows must not cover each other during a vehicle's steps.
-- **How:** the T-step in the answer queue.
-- **Then:** Claude fixes what Sean finds.
-- **Next by:** Sean
-- **Next:** Sean runs T111 from the answer queue.
-- **Sean's part:** Heavy: several windows, about 15 min.
-- **Duration:** Claude 10 min, Sean 15 min
+- **Goal:** G2
+- **What:** the choice uses a fingerprint of the edits (as D003 does for builds), not file times.
+- **Why:** the global rule (fingerprint the data, not the file) and D003; a checkout order must never change which labels a gate sees.
+- **How:** compare the edits' fingerprint with the one the build recorded (`checks\buildInputs_<ID>.mat`, D003).
+- **Next by:** Claude
+- **Next:** Claude checks what the build record holds, then proposes the change.
+- **Duration:** Claude 2 h
 - **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T111
-
-### #18 The end-to-end practice run passes
-*It stopped at Build on 11-30 (fixed since; #14 checks that). The Turn Faces Outward drag fix (11-29) is not yet confirmed.*
-- **Status:** Now
-- **Goal:** G1
-- **What:** a whole vehicle taken through the main window, from import to approval, on a practice copy.
-- **Why:** it is how G1 is shown to be met.
-- **How:** the T-step in the answer queue; afterwards, the same on the real Fit.
-- **Then:** the Fit's end-to-end run on the real Fit.
-- **Next by:** Sean
-- **Next:** Sean runs T110 from the answer queue, after T114b passes.
-- **Sean's part:** Heavy: about 1 h.
-- **Duration:** Claude 30 min, Sean 1 h
-- **Can start:** now
-- **As of:** 2026-12-15 01:58
-- **ID:** T110
+- **As of:** 2026-12-17 02:55
+- **ID:** W028
 
 ## Waiting on the user
 *Only what is still undecided or untested; answered items come off as soon as they are read. A BUG answer closes the test and the fix moves to Details or Bugs.*
 ### Questions
 *Self-contained: files, items, options (recommended first), what each leads to. Full text of every open Q and T: the answer queue (`Project_CarMesh3D\answerQueue\openItems.json`; snapshot `Project_CarMesh3D\Documents\Claude\open_items_snapshot_2026_12_02.json`). None is changed, closed or renumbered without Sean's permission (Sean, 12-02 01:41).*
-- Q123 (12-08 04:44, W002): which marks the main window's ladder shows, so a green check always means a gate passed? A green only for a gate's Yes, a done action a gray dot (recommended); B no action marks; C an action's check green only once its gate passed. Sheet: `Project_CarMesh3D\scratch\Q123_ladderMarks_sheet.html`. Default A built while Sean was away and now in `main` (still open: his answer stands).
-- Q124 (12-08 04:44, W005): may Claude apply the drafted edits (`Project_CarMesh3D\scratch\W005_draft_edits.md`) to the GUI rules file and the naming table? A yes, apply now (recommended); B Sean reads the draft first; C keep the table's C8, add the agreed C8 as C10.
+- Answer queue cleared 12-17 02:48 (Q142 A, D009): T110-T116, Q120, Q123, Q124, Q136 closed as stale; Q140 (A, D011) and Q141 (A, D010) answered. The queue is empty.
 - Q125 (12-08 17:00, asked in the chat): `answerQueue\answers.jsonl` has no answer after 2026-11-30 11:00, though T110-T115, Q120, Q123 and Q124 are open in `openItems.json`. Is the window open and writing to that folder? **Answered A (12-08 17:0x).** Result (12-09 01:00): the screenshot could not show MATLAB's windows (they belong to `matlab.exe`, which is not the granted "MATLAB R2025b"); Sean declined access to `matlab.exe`. Still unknown whether the window is open: Sean to check. (Since W018, a window opened after the 12-10 merge lists itself in `Working\openWindows`.)
-- Q136 (12-11 03:0x, W007): how should glass in an odd place be drawn in the Validate Import pictures? A pure red outlined in black (recommended: set apart from a red tail lamp by its outline, not by colour alone); B pure red (9.6 ΔE from the tail/brake label); C keep today's orange (6.7 ΔE from the turn-signal label). Sheet: `Documents/Review_CarMesh3D_W007_OddGlassColour.md`. In the answer queue.
 - Q137 (12-14 18:28, W023, asked in the chat): how should the build match a saved face flip to its face, now that overlay faces are lifted 2 mm after the flips are replayed? A the build finds each flip's face by matching against the faces' lifted positions (a trial lift), then flips those faces before the real lift (recommended: the saved points are the lifted face centres, so the match is exact; saved files unchanged; to be proved by a test on the Fit); B the window saves each flip at the face's position before the lift (changes what is saved; old saves need converting); C match on the saved direction too (weak: an overlay faces the same way as the surface under it). These replace W023's earlier A/B/C (C there, replay after the lift, is known not to fix the 6).
 - Q138 (12-14 18:28, W009, asked in the chat): how should the painter keep a name written into a paint edit? A on Save, group faces by label and by the name they were loaded with, so a named edit keeps its name (recommended); B a Note field the painter shows and keeps; C leave as it is (names rewritten on Save).
-- Q120 (11-30 13:12): did Sean press Revert to start or Revert to a save... in "Mark lamps and glass" before his 10:41 save? A Revert to start, B Revert to a save, C no revert, D not sure.
 - Whether `Utilities\quietFigures\figure.m` (now `scratch\shell_dev\quietFigures\figure.m`) goes into git: the repo's `.gitignore` leaves out `Utilities`.
 - Disconnect Downloads from the chat sessions; T97's error text; the 10C tag.
 
 ### Tests to run
-*T-step numbers and where they are.*
-- T116 (12-10 16:36, W013/W014/W002): the main window's implied gates and marks, on a temporary copy of the Fit. In `main` since PR #4 (`63528b9`, 12-10 17:08) and in both alpha releases. Sean's open MATLAB runs the new code after `clear functions` or a restart.
-- T115 (12-08 04:26): the painter's new save question (Revert to start, Save; wording, order of the choices, default). In `main` since PR #4.
-- T114b (11-30 11:58): faces saved with the new question in Turn Faces Outward, then Build and its progress box.
-- T113: turning together; is the global "turn all together" switch still wanted?
-- T112: odd glass shown orange: note or stop?
-- T111: windows round 2 (Arrange edge to edge, one of each viewer but Labels, thin headlamp icon, photos Off/On).
-- T110: the end-to-end practice run; stopped at Build (fixed since; T114b covers it). Turn Faces Outward drag fix (11-29 01:12) not yet confirmed.
-- Last: the Fit's end-to-end run on the real Fit (closes 1G).
+*Since D009 (12-17), testing is one panel at a time with working examples.*
+- T117 (12-17 02:55, W026): walk 1, "Mark lamps and glass" alone on a throwaway copy of the Fit's working copy. In the answer queue.
 
 ## Bugs (open)
 *Full B-items are kept here until closed (skill debugging).*
@@ -347,6 +300,17 @@ Next IDs: Q140 · S001 · W024 · D009 · T117 · B002 · L001 · R001
   Probes 12-11 on a demo copy of the Fit as committed 12-08 (`Project_CarMesh3D\scratch\claudeRun_B001_probe.m`, `_probe2`, `_probe3`; logs `B001_probe*_log.txt`): **not reproduced.** The window reopened would show 0 red faces (850 saved flips, all matched, each to its own face); the built mesh has none pointing in at the wheel arches. H1 ruled out for the Fit (no face matched twice), though 414 of the 850 saved points have 2 to 11 faces within the 5 mm tolerance: the match is fragile, and works because the saved points are exact face centres. H2 ruled out: the build keeps the same 22,276 faces and corners (vertices move at most 2 mm). H3 cannot be checked from the files.
   Found instead (now W023): the built mesh has 126 faces pointing in, all at the rear lamps (x -1.0..0 m, z 0.6..1.2 m; 120 light, 4 body, 2 glass). 120 of them the window cannot judge (gray: on its mesh the shape rule cannot tell their side); 6 lamp faces the build turns back against the saved flips. V&V accepted the Fit with these (under its 3% allowance).
   Status: not reproduced; waiting on Sean: does he still see red wheel-arch faces after the suggested flips, and on which vehicle?
+- B002 The lamp-functions window ("Wire the lamps") errors while it is built   (reported 2026-12-17 03:23 by Sean, a screenshot; recorded 03:24 by Claude)
+  Symptom: "Unrecognized function or variable 'contentPanel'" in `fcn_CarMesh3D_editLampFunctions/drawContent` (line 592), from the panel's SizeChangedFcn (line 346), "Error while evaluating Panel SizeChangedFcn".
+  Expected: the window opens with no error.
+  Cause (read from the code, not yet reproduced): line 345 creates `contentPanel` with `'SizeChangedFcn', @(~,~) drawContent()`; MATLAB can call that callback while the panel is still being made, before `contentPanel` is assigned, and the nested `drawContent` then reads a variable that does not exist yet. Its `isempty(contentPanel)` guard cannot help, since the variable is not even empty.
+  Fix (proposed): `contentPanel = [];` before line 345, so the guard returns; a test that builds the window hidden and checks no error. Not yet known why it shows now (possibly the newly installed MATLAB release calls SizeChangedFcn earlier).
+  Seen again 03:24 after a restart, from T117's command: the painter builds this panel inside its own (visible) window (`fcn_CarMesh3D_paintLabels` line 1154), so B002 blocks walk 1.
+  Repro: not reproduced hidden: `script_test_fcn_CarMesh3D_editLampFunctions` PASS in a batch R2025b (62 s, `Project_CarMesh3D\scratch\B002_repro_log.txt`). H1 (likely): a visible window lays out the panel while it is made and calls SizeChangedFcn then; a hidden one does not. Not tested: it would need a visible window on Sean's screen.
+  Fix (03:30, in `Project_CarMesh3D\scratch\shell_dev` only): `contentPanel = [];` before the panel is made, and a revision-history entry. Tests with the dev copy first (`which` checked): editLampFunctions PASS (65 s), lampSources PASS (18 s), no timers left (`B002_devTest_log.txt`). Deploy dry run: only `fcn_CarMesh3D_editLampFunctions.m` would change.
+  Guard: none automatic yet (the failing case needs a visible window); Sean's T117 run is the check.
+  Deployed 2026-12-17 05:41 (Sean's OK 05:41, "Yes, deploy B002") by `tools\zz_deploy_shell(true)`: only this file changed (+12 lines); repo backup in `Project_CarMesh3D\backups\shell_20261217_054151`. Tests from the repo copy (`which` = repo, fix line present): editLampFunctions PASS (52 s), lampSources PASS (24 s), no timers left (`B002_repoTest_log.txt`).
+  Status: deployed, not committed; waiting on Sean's T117 rerun (the visible-window check).
 - (W009 is a finding, not yet a B-item)
 
 ## Rules learned (to place into the kit)
@@ -404,6 +368,7 @@ Someday:
 - The long history and older "Parked / Someday" list: the claude.ai project's `claude/work_queue.md`.
 
 ## Finished (newest first)
+- 2026-12-17 ~~T110, T111, T112, T113, T114b, T115, T116~~ and ~~Q120, Q123, Q124, Q136~~ closed as stale, not run (Sean's Q142 A, D009, 02:47): testing moves to per-panel working examples; Q124's default A is applied as card #4 (W005); Q136's colour is judged in the Mark-lamps-and-glass walk (#2). T110's last note (12-17 1:59 AM) led to W025 and Q140. Records only; no code changed.
 - 2026-12-14 ~~W022~~ "Wire the lamps" judged by the lamp units its file names, not file times (W013's leftover, D003): built 12-11 in `shell_dev`, test PASS there (678 s); deployed 12-14 09:49 on Sean's "Yes, deploy W022" (09:48), only its three files, checked byte for byte; `script_test_fcn_CarMesh3D_main` PASS against the repo 09:57 (445 s, `which` = repo, no timers left; log `Project_CarMesh3D\scratch\W022_repoTest_log.txt`). Committed on `claude/2026-12-11-session`; merge waits on Sean.
 - 2026-12-11 ~~W021~~ Release zips without Claude's files (request REQ_DebugTools_W049, 01:16: the 12-10 alpha's zip put CarMesh3D's `CLAUDE.md`, `.claude\` and `Documents\Claude\` into AnimateCar3D's `Utilities\CarMesh3D_2026_12_10_alpha\`). `.gitattributes` with export-ignore on those three (DebugTools' text); committed `937caec` (a `git archive` of it: 1394 entries, no Claude files), merged by Sean as PR #5 (`9f1f062`), released as CarMesh3D_2026_12_11_alpha 02:27 (tag checked by fetch); receipt Done + Check, doorbell rung.
 - 2026-12-11 ~~W020~~ Session marker 🥅 (was 🟩; Sean 00:41) in `CLAUDE.md` and `claude_app_project_instructions.md`; Kit's receipt (00:48): `session_markers.json` lists 🥅 for CarMesh3D, 🟩 free.
