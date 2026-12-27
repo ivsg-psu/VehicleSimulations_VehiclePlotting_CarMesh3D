@@ -1,5 +1,5 @@
 # Work queue: CarMesh3D   (updated 2026-12-17 06:35)
-Next IDs: Q170 · S001 · W034 · D033 · T118 · B003 · L002 · R001
+Next IDs: Q173 · S001 · W034 · D037 · T118 · B003 · L002 · R001
 <!-- Kit v0.9. Read at session start by the startup hook: it shows each card's title, Status, Next by, Next and Waits on, and the other sections down to "Item notes". Claude updates the ID ledger in the same edit that assigns an ID. Moved here 2026-12-02 from the chat session's queue when CarMesh3D moved to Claude Code; Q and T numbers continue from Q120 and T114b. Redrawn 2026-12-11 03:00 as the kit's priorities list; converted 2026-12-15 01:58 to cards (skill session-handoff, cards.md section 4): the old lines are kept under "Item notes". -->
 
 ## Goals
@@ -49,8 +49,9 @@ Next IDs: Q170 · S001 · W034 · D033 · T118 · B003 · L002 · R001
 - **Why:** each panel must work standalone; the main window is then tested only for gating (D009).
 - **How:** Claude first runs the panel's own test script and reads what it covers; then one short working-example item for Sean. The odd-glass colour (W007) is judged here.
 - **Then:** the next panel in ladder order: Turn faces outward.
-- **Next by:** Sean
-- **Next:** Sean reruns T117 from the answer queue (the painter alone on a throwaway copy of the fixed working copy). Its first two runs (03:23, 03:24) stopped on B002, whose fix was deployed 12-17 05:41; this rerun also checks B002. Claude has not yet run the painter's own test script for this walk.
+- **Next by:** Claude
+- **Next:** set aside by Sean 12-27 15:30 (D033): the walk waits until the process structure (card #17, W029) gives the decision clarity it depends on, and comes back as a new T-step when the painter is switched over (P5). T117 as posted is not rerun. Its first two runs (12-17 03:23, 03:24) stopped on B002, whose fix was deployed 12-17 05:41 and has passed only hidden tests: the visible-window check is still owed.
+- **Waits on:** W029 (card #17), phase P5.
 - **Sean's part:** Light: one panel, about 15 min.
 - **Duration:** Claude 1 h, Sean 15 min
 - **Can start:** now
@@ -194,7 +195,7 @@ Next IDs: Q170 · S001 · W034 · D033 · T118 · B003 · L002 · R001
 - **How:** Sean runs the kit's script on `delete_ready.txt`; Claude does `git rm` of the tracked file on Sean's OK, in a commit he reviews.
 - **Then:** Claude closes it.
 - **Next by:** Sean
-- **Next:** Sean reviews `delete_ready.txt` and says yes or no to `git rm` of `Documents/work queue.md`.
+- **Next:** `Documents/work queue.md` was removed from git on 12-27 15:32 (Q171 A, D035), in a commit on the `claude/` branch. Left: Sean runs the kit's script on `delete_ready.txt`, which holds `how_we_work.md`; Claude needs the kit's folder path once to give the full command.
 - **Sean's part:** Light: about 5 min.
 - **Duration:** Claude 10 min, Sean 5 min
 - **Can start:** now
@@ -241,7 +242,7 @@ Next IDs: Q170 · S001 · W034 · D033 · T118 · B003 · L002 · R001
 - **Why:** skill folder-access allows only listed folders; a rule that needs an unlisted one cannot be followed safely.
 - **How:** Sean adds the lines he approves (only the user adds to this list); Claude does not use these folders until then.
 - **Next by:** Sean
-- **Next:** Sean says which of the three folders to add to `CLAUDE.local.md`, and with what access.
+- **Next:** done 12-27 15:31 (Q170 A and C, D034): the Requests folder and `C:\Users\snb10\.claude` (read only) are on the list; `Project_Kit` was not approved, so the global rule that points into it cannot be followed from this repo. Claude moves this card to Finished at the next handoff.
 - **Duration:** Sean 2 min
 - **Can start:** now
 - **As of:** 2026-12-17 01:44
@@ -310,12 +311,14 @@ Next IDs: Q170 · S001 · W034 · D033 · T118 · B003 · L002 · R001
 - Q125: **replaced by Q167, answered A on 12-27 about 14:14 (D030)**: Q-items in the chat, T-items in the answer queue; whether the window is open and writing is checked at the next T-item. As first asked: `answerQueue\answers.jsonl` has no answer after 2026-11-30 11:00, though T110-T115, Q120, Q123 and Q124 are open in `openItems.json`. Is the window open and writing to that folder? **Answered A (12-08 17:0x).** Result (12-09 01:00): the screenshot could not show MATLAB's windows (they belong to `matlab.exe`, which is not the granted "MATLAB R2025b"); Sean declined access to `matlab.exe`. Still unknown whether the window is open: Sean to check. (Since W018, a window opened after the 12-10 merge lists itself in `Working\openWindows`.)
 - Q137: **answered A on 12-27 14:11 (D029)**; the fix and its test on the Fit are Claude's (W023). The question as asked, kept until the handoff: how should the build match a saved face flip to its face, now that overlay faces are lifted 2 mm after the flips are replayed? A the build finds each flip's face by matching against the faces' lifted positions (a trial lift), then flips those faces before the real lift (recommended: the saved points are the lifted face centres, so the match is exact; saved files unchanged; to be proved by a test on the Fit); B the window saves each flip at the face's position before the lift (changes what is saved; old saves need converting); C match on the saved direction too (weak: an overlay faces the same way as the surface under it). These replace W023's earlier A/B/C (C there, replay after the lift, is known not to fix the 6).
 - Q163 to Q166 and Q138 (12-27, W029, W009): Q163 not answered by letter (replaced by Q164); Q164 A, Q165 A, Q166 A, Q138 A between 13:47 and 14:10 (D025 to D028): labels are judged by purpose (covers for gates 1 and 2, names for gate 4); the painter groups by label and loaded name on Save. The edits are Claude's, not yet made.
+- Q170, Q171, Q172 (12-27, W024, W011, W031): answered A and C, A, A at 15:31 (D034 to D036): the Requests folder and `C:\Users\snb10\.claude` (read only) are approved, `Project_Kit` is not; `Documents/work queue.md` is removed from git; the TransitConnect's script is regenerated now, proved on a demo copy first. The work is Claude's.
+- The kit's folder path is needed once, for the delete-ready command (`<kit-path>\scripts\empty_delete_ready.ps1`): Claude does not know it and may not search for it (asked 12-27 15:21).
 - Whether `Utilities\quietFigures\figure.m` (now `scratch\shell_dev\quietFigures\figure.m`) goes into git: the repo's `.gitignore` leaves out `Utilities`.
 - Disconnect Downloads from the chat sessions; T97's error text; the 10C tag.
 
 ### Tests to run
 *Since D009 (12-17), testing is one panel at a time with working examples.*
-- T117 (12-17 02:55, W026): walk 1, "Mark lamps and glass" alone on a throwaway copy of the Fit's working copy. In the answer queue.
+- None. (T117, walk 1 of "Mark lamps and glass", was set aside by Sean on 12-27 15:30, D033: "It doesn't make sense to Sean, at least not yet, to refine visual clarity when the underlying decision clarity is missing." It is still listed in the answer queue's `openItems.json`; it comes back as a new T-step at P5.)
 
 ## Bugs (open)
 *Full B-items are kept here until closed (skill debugging).*

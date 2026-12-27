@@ -171,3 +171,23 @@ Affects: `CLAUDE.md` (Commands: Dev copies, Tests), `scratch\shell_dev` and `too
 The run of the 61 pressable cases, which opens the painter hidden, may run now with Sean at the computer; Sean accepts that the cursor may jump, and PAUSE stops the batch.  ← Q169 A
 Why: Claude's question of 14:21 asked for a hidden 28-minute run and did not say the painter was in it; D017's permission for the hidden painter had ended when Sean came back. Options not taken: B only the cases without the painter; C wait until Sean is away.
 Affects: that one run (14:25 to about 14:56). It is not a standing permission (`CLAUDE.md`, Gotchas).
+
+## D033 · 2026-12-27 15:30 ET · Sean Brennan
+T117 (the walk of "Mark lamps and glass" on its own) is set aside until the process structure gives the decision clarity it depends on. Sean, 15:30, in the chat: "T117 eval started earlier, but Sean abandoned it due to confusion about process flow. This clarity of process is being developed in current work. It doesn't make sense to Sean, at least not yet, to refine visual clarity when the underlying decision clarity is missing."
+Claude's reading, to be corrected if wrong: the panel walks of D009 (card #2, W026) and the visual questions that hang on them (the odd-glass colour, W007, card #9) wait for W029; they come back as new T-steps when a window is switched over (P5), written against the new process. T117 is not rerun as posted.
+Affects: cards #2 and #9 (Waiting on W029); T117 comes off "Tests to run". Left unverified by this: bug B002's fix (deployed 12-17, on this branch) has only passed hidden tests; the fault showed only in a visible window, and T117's rerun was to be its check.
+
+## D034 · 2026-12-27 15:31 ET · Sean Brennan
+Two folders join the approved list in `CLAUDE.local.md`: the shared requests folder `C:\Users\snb10\Desktop\Claude\Requests` (requests and receipts only), and `C:\Users\snb10\.claude` read only (settings, skills, hooks; never other sessions' transcripts). `C:\Users\snb10\Desktop\Claude\Project_Kit` is not added.  ← Q170 A and C (W024, card #14)
+Why: the rules send Claude to these folders, and skill folder-access allows only listed ones. Option B (Project_Kit, read only) was not ticked, so the global rule that points to `Project_Kit\session_markers.json` cannot be followed from this repo.
+Affects: `CLAUDE.local.md` (edited, with Sean's ticks and the time); W024 closes.
+
+## D035 · 2026-12-27 15:31 ET · Sean Brennan
+Claude removes the tracked file `Documents/work queue.md` (2026-11-24, out-of-date rules) from git with `git rm`, in a commit on the `claude/` branch that Sean reviews at the merge.  ← Q171 A (W011, card #11)
+Why: the project's rules and record live in `CLAUDE.md` and `Documents/Claude/` (D002); git history keeps the old file. Option not taken: B keep it.
+Affects: card #11, which closes once the delete-ready list (holding the other old notes file) has been run.
+
+## D036 · 2026-12-27 15:31 ET · Sean Brennan
+The TransitConnect's build script is regenerated from the template now, so that its build replays saved face flips: proved first on a demo copy (the build runs and its mesh is compared with today's), then applied to the working copy for Sean to save. The other five vehicles with old scripts wait.  ← Q172 A (W031; design file F5, DF11)
+Why: only the TransitConnect has a working copy. Options not taken: B leave all six until the shared build function (P7); C regenerate all six now.
+Affects: W031 becomes Claude's work; the five others stay listed there.
