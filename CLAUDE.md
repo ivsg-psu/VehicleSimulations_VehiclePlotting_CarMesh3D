@@ -27,8 +27,8 @@ Sparse, correctly scaled 3D vehicle meshes for plotting and animation in MATLAB:
 ## Commands
 - Demo: `script_demo_CarMesh3D.m` (installs DebugTools; its menu opens every tool). Animation: `script_demo_CarMesh3D_animation.m`.
 - Tests: never in the shared MATLAB. Write `Project_CarMesh3D\scratch\claudeRun_<what>.m` that calls `zzA_runQuiet(<test files>, <log file>)` (in `Project_CarMesh3D\tools`), and run it with `matlab -batch "claudeRun_<what>" -sd "<Project_CarMesh3D>\scratch"` (pre-approved; no window). `zzA_runQuiet` puts the repo first on the path: for a dev copy (`scratch\shell_dev`, `scratch\paintSave_dev`) use the `zz_run_*` runners in `tools`, which put the dev folder first and log `which`. Read the log for PASS / FAIL. The full suite once, at the end of a batch.
-- Dev copies: the main window and its children are developed in `Project_CarMesh3D\scratch\shell_dev` and copied into the repo by `tools\zz_deploy_shell.m`, so Sean's open MATLAB keeps running the repo's files (W006 asks whether this stays).
-- Questions and tests for Sean: post each with `zzPostItem` (`Project_CarMesh3D\tools`) from a `claudeRun_postItem_<ID>.m` run the same way, then give in the chat the text it returns (Q161 A). Answered items come off with `zzPostItem([], Remove={...})`. Sean watches the answer-queue window, not the chat.
+- No dev copies (D031, 2026-12-27): the main window and its children are developed directly in the repo on the `claude/` branch. Before editing a file of a window that is open (listed in `Working\openWindows`), Claude asks Sean to close it. The old dev folder `Project_CarMesh3D\scratch\shell_dev` and `tools\zz_deploy_shell.m` are retired once Claude has checked that the dev folder holds nothing the repo lacks.
+- Tests for Sean (T-items): post each with `zzPostItem` (`Project_CarMesh3D\tools`) from a `claudeRun_postItem_<ID>.m` run the same way, then give in the chat the text it returns (Q161 A). Answered items come off with `zzPostItem([], Remove={...})`. Questions (Q-items) go out as clickable options in the chat and are recorded in `Documents/Claude/decisions.md` (D030, 2026-12-27).
 
 ## Layout (only what differs from the profile's standard)
 - `Data/<Group>/<ID>/`: one folder per vehicle, holding everything about it (rule G40). `DataSomeday/`: vehicles not yet finished, same layout.
@@ -44,7 +44,7 @@ Sparse, correctly scaled 3D vehicle meshes for plotting and animation in MATLAB:
 
 ## Conventions for this repo
 - Units and coordinates: meters; ISO 8855 vehicle frame (X forward, Y left, Z up), origin on the ground below the rear axle.
-- Every Q and T goes through the answer queue (`zzPostItem`), never only in the chat. Item shape: Purpose, Summary, What is needed, Steps, Context.
+- Every T goes through the answer queue (`zzPostItem`), never only in the chat; every Q goes out as clickable options in the chat (D030). Item shape: Purpose, Summary, What is needed, Steps, Context.
 - A T-step's MATLAB commands are on one line, start with `close all; clear functions; clc`, name the vehicle by its ID, and open the window at the thing to judge (`Start=`): rule G34.
 
 ## Testing (details: GUI rules G32-G37)

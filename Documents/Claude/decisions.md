@@ -95,3 +95,74 @@ For the night of 2026-12-27, while Sean is away (Sean, 04:27: "Sean is in need o
 Also (Sean, 04:12, "Yes, please do that"): P0b gains two speed items: one case under the profiler, and saved starting states so a shared setup is made once.
 Claude's own limits for the night, stated to Sean at 04:27 and not objected to: no commits (a commit raises a prompt nobody is there to answer), nothing deleted, no frozen file changed, no window switched over.
 Affects: W029 (card #17). (2) and (3) end when Sean returns.
+
+## D018 · 2026-12-27 13:27 ET · Sean Brennan
+Loading a mesh in order to fingerprint it is an allowed exception to AC7 ("a mesh is loaded from a vehicle's files in one function only (L2)"). Sean, 13:27, in the chat: "For the handoff, one of the concerns is an exception for fingerprinting a file. That seems fine."
+Claude's reading, to be corrected if wrong: this answers contract point CG11 (`fcn_CarMesh3D_recordFingerprints`, layer L1, loads the raw and built mesh to fingerprint them). It does not yet answer CG10 (the kept fingerprint for files over 1 MB), which Sean asked about in the same message.
+Affects: design file `Documents/Documentation_CarMesh3D_processStructure.md`, AC7's wording and CG11 (not yet edited); the layer check needs no change, since it does not see this load.
+
+## D019 · 2026-12-27 13:30 ET · Sean Brennan
+`fcn_CarMesh3D_recordFingerprints` loses its memo: every watched file is read and fingerprinted at every call, so AC5 holds with no exception.  ← Q159 A (closes CG10)
+Why: Sean asked (13:27) whether the concern was that large files make fingerprinting slow. Measured at 13:29 on all 34 vehicles in `Data` (`Project_CarMesh3D\scratch\claudeRun_CG10_timing.m`, log `CG10_timing.log`): a whole folder read fresh takes 0.033 s (median) and 0.085 s (slowest); with the memo 0.027 s and 0.055 s; the largest watched file is 1.41 MB. Not covered: larger vehicles than today's, a slow or networked disk.
+Affects: `Functions/fcn_CarMesh3D_recordFingerprints.m` and its test (edit not yet made; `FlagFresh` then has nothing to do and is to be removed or kept as a no-op, with its callers checked); design file CG10.
+
+## D020 · 2026-12-27 13:31 ET (about) · Sean Brennan
+A folder with no build record: the record is written when a working copy is made, from the library's inputs. It assumes the library's built mesh was made from the library's inputs, as today's main window assumes. Nothing in `Data` is written.  ← Q160 A (settles CG20; with CG1 and R8's gap)
+Why: of the four options put to Sean (A this; B write records once into all 34 library folders; C keep today's file-time rule as the one fallback; D keep as built, which hides a saved label edit until a build), A removes the file-time rule without writing to `Data`.
+Affects: a new L4 action in P4; `fcn_CarMesh3D_meshForm`'s header ("THE NO-RECORD RULE IS A STOPGAP") and the design file's 5.2, CG1, CG20 and R8 (not yet edited). Still open: what a library folder viewed directly, with no working copy, shows.
+
+## D021 · 2026-12-27 13:33 ET (about) · Sean Brennan
+The stage-1 cache records the fingerprints of the inputs it was made from. Every reader compares them first; a stale cache is not used and the stage-1 mesh is made again.  ← Q161 A (settles CG21)
+Why: the cache can be stale for two reasons, the main window's Commit skipping `cache\` and git not carrying it; only a check at each use covers both. Options not taken: B Commit copies `cache\` too; C both.
+Affects: P4, the build script and `fcn_CarMesh3D_meshForm` (forms stage1 and labeled); design file CG21, DF16 and the F3 correction (not yet edited). Not measured: the cost of making the stage-1 mesh again.
+
+## D022 · 2026-12-27 13:35 ET (about) · Sean Brennan
+Row ON02 ("a file changed outside the windows": an edit file's fingerprint changed and the journal has no line for it) is found by a separate folder-health check, which may read the journal and reports it as a notice. Gather and decide still never read the journal; AC5 stands unchanged.  ← Q162 A (settles CG3)
+Why: ON02 never changes the state (the fingerprints give it), so it need not be among the facts the state is decided from. Options not taken: B gather reads the journal for this one fact, with an exception in AC5; C drop row ON02.
+Affects: one more function in P3; design file 6.8 (ON02), CG3 and the layer list of `fcn_CarMesh3D_checkLayers` (not yet edited). Known weakness: journal lines made in a working copy are lost at Commit today (DF23, CG13), so "no line" is true too often until that is fixed.
+
+## D023 · 2026-12-27 13:37 ET (about) · Sean Brennan
+Making a working copy writes a small record in `Working\<ID>\` (never in the library) of what the copy started from: the library's fingerprints at that moment. The state report can then say that the library changed since the copy was made, and Commit can refuse or warn.  ← Q153 A (row ON08, DF06)
+Why: today nothing notices a library copy that changed under a working copy, and a Commit would write the older files over the newer. Option not taken: B leave as today.
+Affects: P4, written in the same step as D020's build record; design file 6.8 (ON08), DF06. Known weakness: working copies that exist today have no such record until they are made again. Whether Commit refuses or only warns is not decided.
+
+## D024 · 2026-12-27 13:44 ET · Sean Brennan
+Adds to D023: the check "has the library changed since this working copy was made?" is made at every level of the ladder, not only at Commit. Sean, 13:44, in the chat: "For q153, Sean is thinking about having this test done at every level of the ladder".
+Claude's reading, to be corrected if wrong: the comparison of the start record with the library's present fingerprints is one of the facts gathered for every state report, file by file, so the report can say which step's material changed in the library (labels: step 1; flips: step 2; and so on) before any action at any step. Measured cost of fingerprinting one more folder: about 0.03 s (D019's run).
+Affects: P3 (gather, the facts' fields) as well as P4; design file 6.8 (ON08). Not decided: what each step does when the check finds a change (warn, or refuse as row ON08's class "error" now says).
+
+## D025 · 2026-12-27 13:47 ET · Sean Brennan
+The painter's two uses are told apart by purpose, not by window: marking covers (glass and lens, so the faces beneath can be clicked; step 1) and naming faces correctly (step 4). Gate 1's answer rests only on which faces are covers, gate 4's only on the names, and a saved edit is judged by what it changed. Row TR02 becomes two rows, since the test held.  ← Q164 A (replaces Q163, which Sean did not answer by letter)
+Why (Sean, 13:44, answering Q163): "the labeling at the first step is so that glass atop a face will not block a click onto the face below in order to correct wrongly directioned faces. But the second usage is indeed to label faces correctly. The issue here fundamentally is a tool that is very similar across two different steps is being used foundationally for very different purposes."
+The test (13:47, `Project_CarMesh3D\scratch\claudeRun_Q164_test.m`, log `Q164_test.log`; the Fit's 13 edits changed in memory and replayed on its stage-1 mesh, nothing written): rewording a note, renaming a lamp, changing a colour or removing a lamp edit left the covers fingerprint the same; removing or retyping a glass edit changed it. A cover change also changed the names fingerprint (the table of which lamp a cover lies over), so the dependence runs one way, covers to names. Limits: one vehicle; "covers" as Claude defined it (a face's part is glass or light, with its also-parts); the covers fingerprint needs the edits replayed on the stage-1 mesh, whose cost is not measured and which depends on D021.
+Affects: design file 6.9 (TR02), DF21, card #1 (W-items there), gather's facts in P3, a per-purpose fingerprint in L1 or L2 (not yet edited or built).
+
+## D026 · 2026-12-27 13:49 ET (about) · Sean Brennan
+For gate 1, glass and lamp are one kind of cover: gate 1 rests only on whether each face is a cover at all. A face changed from glass to lamp, or back, is naming work and touches gate 4 only.  ← Q165 A
+Why: the purpose Sean stated for step 1 (D025): a cover must not block a click on the face beneath. Option not taken: B keep glass and lamp apart.
+Affects: the covers fingerprint of D025 (one code for glass or light, not two); the wording of gate 1's question may no longer say what the gate checks, which is not decided.
+
+## D027 · 2026-12-27 13:57 ET (about) · Sean Brennan
+Gate 2 ("Do the faces point outward?") rests on the saved flips and on which faces are covers. It goes stale when either changes; naming work does not touch it. It never follows the stage-1 cache or any other derived file.  ← Q166 A (settles DF16's "Sean's reading asked for")
+Why: newly uncovered or newly covered faces may need turning; the whole label file (the design file's wording until now) would make naming a lamp lock step 4, against D025. Options not taken: B the flips only; C the flips and the whole label file.
+Affects: design file 6.10 (DF16), rule R-rows for gate 2, gather's facts in P3 (not yet edited). Not checked: how often covers change late in real use.
+
+## D028 · 2026-12-27 14:10 ET (about) · Sean Brennan
+The painter keeps a name written into a paint edit: on Save it groups faces by their label and by the name they were loaded with, so a named edit keeps its name.  ← Q138 A (W009, card #10; first asked 2026-12-14)
+Why: options not taken were B a Note field, C leave as it is (names rewritten on Save).
+Affects: `fcn_CarMesh3D_paintLabels` (its saveEdits), W009. The fix is Claude's work item now.
+
+## D029 · 2026-12-27 14:11 ET · Sean Brennan
+The build matches a saved face flip to its face against a trial lift: it finds each flip's face by the faces' lifted positions, then flips those faces before the real 2 mm lift of overlay faces. Saved flip files are unchanged.  ← Q137 A (W023, card #8; first asked 2026-12-14)
+Why: options not taken were B save each flip at the face's position before the lift (old saves need converting), C match on the saved direction too (weak). The claim that the saved points are the lifted face centres was read from the code on 12-14 and is not proved by a run: a test on the Fit comes first.
+Affects: the build's flip replay, W023. The fix is Claude's work item now.
+
+## D030 · 2026-12-27 14:14 ET (about) · Sean Brennan
+In this repo, questions (Q-items) go out as clickable options in the chat and are recorded here; tests (T-items: things Sean runs in MATLAB and judges) still go to the answer-queue window with `zzPostItem`.  ← Q167 A (replaces Q125; changes Q161 A of 2026-12-02 for Q-items)
+Why: the repo's rule (every Q and T through the answer queue, never only in the chat) and the kit's rule of 2026-12-07 (clickable options in the chat) disagreed; on 12-27 eleven questions went out in the chat only and were answered within minutes. Options not taken: B everything in the chat; C the repo's rule as written.
+Affects: `CLAUDE.md` (Commands, Conventions), edited on the `claude/` branch for Sean's review at the merge. Still unknown: whether the answer-queue window is open and writing (Q125's matter), which matters again at the next T-item.
+
+## D031 · 2026-12-27 14:15 ET (about) · Sean Brennan
+Claude develops the main window and its child windows directly in the repo on the `claude/` branch: no dev copy, no deploy step. Before editing a file of a window that is open (seen in `Working\openWindows`), Claude asks Sean to close it.  ← Q168 A (W006, card #5)
+Why: the dev folder added a copy step (on 12-14 it listed 11 files as changed that differed only in line endings) and which-copy checks; on 12-27 P0b, P1 and P2 were built in the repo with no dev copy. Options not taken: B keep the dev folder and deploy; C the branch for new files, the dev folder for the windows until P5.
+Affects: `CLAUDE.md` (Commands: Dev copies, Tests), `scratch\shell_dev` and `tools\zz_deploy_shell.m` (retired only after Claude has checked that `shell_dev` holds nothing the repo lacks; not yet checked). Not yet tried: the open-window check used before an edit.

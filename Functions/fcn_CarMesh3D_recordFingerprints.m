@@ -23,17 +23,14 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 % A file that is missing gives '' (empty text). A file that cannot be read
 % as its kind gives the fingerprint of its bytes, so a change still shows.
 %
-% Speed: a large file's fingerprint (over 1 MB: the meshes) is kept in
-% memory while the file's time and size stay the same, so it is read once
-% and not at every call. Small files (the edits, the script) are read at
-% every call: they are the files a person changes, and reading them is
-% quick. The kept values are only a memo: FlagFresh=true, or
-% "clear fcn_CarMesh3D_recordFingerprints", gives the same result
-% (constraint AC5), with one limit, the same as the main window's memo
-% today: a large file given other values with exactly the same size and
-% the same file time is not noticed until FlagFresh=true is used. (Saving
-% a file changes its time, so this takes a file put back by hand or by a
-% tool that keeps file times.)
+% Speed: every file is read and fingerprinted at every call, and nothing
+% is kept in memory between calls. So a change is always seen, also one
+% that leaves the file's size and time the same, and no file time is ever
+% used (constraint AC5 holds with no exception). Measured on 2026-12-27
+% on all 34 vehicles of the library: a whole folder takes about 0.03 s,
+% the slowest 0.09 s. (Until then a file over 1 MB had its fingerprint
+% kept while its time and size stayed the same; that saved at most
+% 0.06 s a folder and could miss such a change. Decision D019.)
 %
 % FORMAT:
 %
@@ -48,8 +45,9 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 %
 %     (OPTIONAL INPUTS, given as Name=Value pairs)
 %
-%      FlagFresh: true to read every file again, using nothing kept in
-%      memory. Default false.
+%      FlagFresh: no longer does anything: every call reads every file
+%      (see "Speed" above). It is still accepted, true or false, so that
+%      a call written before 2026-12-27 keeps working. Default false.
 %
 %      FigNum: not used (no plot); -1 for fast mode (FlagFresh is not
 %      checked; the folder is checked in every mode).
@@ -89,6 +87,9 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 %   %   % fcn_CarMesh3D_main's fcn_INTERNAL_buildInputs and
 %   %   % fcn_INTERNAL_fileFingerprint, which stay in main until the main
 %   %   % window is switched over (plan step P5)
+%   % * The memo for files over 1 MB removed (drafted with Claude;
+%   %   % decision D019): every file is read at every call. FlagFresh is
+%   %   % still accepted and does nothing
 
 % TO-DO:
 %
@@ -99,7 +100,7 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 
 arguments
     folder
-    options.FlagFresh = false   % True to use nothing kept in memory
+    options.FlagFresh = false   % Does nothing now; kept so older calls work
     options.FigNum = []         % Not used; -1 for fast mode
 end
 
@@ -156,15 +157,12 @@ watchedFiles = { ...
     'Parameters', 'vehicleParameters_%s.mat',        'data'; ...
     'RawMesh',    'rawMesh_%s.mat',                  'data'; ...
     'Mesh',       'vehicleMesh_%s.mat',              'data'};
-% A file larger than this (bytes) has its fingerprint kept in memory
-memoMinBytes = 1e6;
 % End of EDIT HERE
 
 fingerprints = struct();
 for ith_file = 1:size(watchedFiles, 1)
     fileName = fullfile(folder, sprintf(watchedFiles{ith_file, 2}, vehicleID));
-    fingerprints.(watchedFiles{ith_file, 1}) = fcn_INTERNAL_fileFingerprint(fileName, watchedFiles{ith_file, 3}, ...
-        logical(options.FlagFresh), memoMinBytes);
+    fingerprints.(watchedFiles{ith_file, 1}) = fcn_INTERNAL_fileFingerprint(fileName, watchedFiles{ith_file, 3});
 end
 
 %% Any debugging?
@@ -204,25 +202,12 @@ end
 end % Ends fcn_INTERNAL_folderAndID
 
 %% fcn_INTERNAL_fileFingerprint
-function fingerprint = fcn_INTERNAL_fileFingerprint(fileName, kind, flagFresh, memoMinBytes)
+function fingerprint = fcn_INTERNAL_fileFingerprint(fileName, kind)
 % The fingerprint of what one file holds ('' when it is missing). This is
-% fcn_CarMesh3D_main's function of the same name, with two changes: the
-% memo can be passed by (flagFresh), and it is used only for large files.
-persistent kept
-if isempty(kept)
-    kept = containers.Map('KeyType', 'char', 'ValueType', 'any');
-end
+% fcn_CarMesh3D_main's function of the same name, with one change: nothing
+% is kept in memory, so the file is read at every call (decision D019).
 fingerprint = '';
 if ~isfile(fileName)
-    return;
-end
-
-% The memo: the fingerprint kept for this file at this time and size
-listing = dir(fileName);
-flagMemo = listing.bytes > memoMinBytes;
-key = sprintf('%s|%s|%.10f|%d', kind, fileName, listing.datenum, listing.bytes);
-if flagMemo && ~flagFresh && isKey(kept, key)
-    fingerprint = kept(key);
     return;
 end
 
@@ -255,12 +240,5 @@ catch
     bytes = fread(fileID, Inf, '*uint8');
     fclose(fileID);
     fingerprint = fcn_CarMesh3D_fingerprint(bytes);
-end
-
-if flagMemo
-    if kept.Count > 200
-        remove(kept, kept.keys);   % (a session's worth; never grows without end)
-    end
-    kept(key) = fingerprint;
 end
 end % Ends fcn_INTERNAL_fileFingerprint

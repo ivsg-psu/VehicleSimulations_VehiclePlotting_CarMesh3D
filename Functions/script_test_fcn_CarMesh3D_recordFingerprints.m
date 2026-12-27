@@ -23,6 +23,9 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_recordFingerprints
 %   % * First write (drafted with Claude)
+%   % * The memo's cases rewritten for a function that keeps nothing
+%   %   % (drafted with Claude; decision D019): case 20008 now asserts
+%   %   % that a large file changed with the same size and time IS seen
 
 % TO-DO:
 %
@@ -84,15 +87,16 @@ assert(numel(unique(struct2cell(fingerprints))) == 6);
 % Nothing is plotted
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
-%% DEMO case: FlagFresh reads every file again
+%% DEMO case: FlagFresh is still accepted, and changes nothing
 figNum = 10002;
-titleString = sprintf('DEMO case: FlagFresh reads every file again');
+titleString = sprintf('DEMO case: FlagFresh is still accepted, and changes nothing');
 fprintf(1,'Figure %.0f: %s\n',figNum, titleString);
 
-% FlagFresh: true to use nothing kept in memory from an earlier call
+% FlagFresh: does nothing since 2026-12-27 (every call reads every file);
+% a call written before then still works
 freshFingerprints = fcn_CarMesh3D_recordFingerprints(demoFolder, FlagFresh=true);
 
-% Check variable values: the memo changes no result (constraint AC5)
+% Check variable values: the same result (constraint AC5)
 assert(isequal(freshFingerprints, fingerprints));
 
 % Nothing is plotted
@@ -170,11 +174,13 @@ assert(~strcmp(changedRaw.RawMesh, fingerprints.RawMesh));
 assert(isequal(rmfield(changedRaw, 'RawMesh'), rmfield(changedScript, 'RawMesh')));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
-%% TEST case: the memo of a large file, and what FlagFresh is for
+%% TEST case: a large file changed with the same size and time is noticed (no memo)
 figNum = 20008;
-fprintf(1,'Figure %.0f: TEST case: the memo of a large file\n', figNum);
-% (a raw mesh file of over 1 MB, made here: such a file's fingerprint is
-% kept in memory while the file's time and size stay the same)
+fprintf(1,'Figure %.0f: TEST case: a large file, same size and time, other values\n', figNum);
+% (a raw mesh file of over 1 MB, made here: until 2026-12-27 such a file's
+% fingerprint was kept in memory while the file's time and size stayed
+% the same, and this case showed the change being missed; decision D019
+% removed the memo, and the case now shows the change being seen)
 bigFolder = fullfile(testRoot, 'big', vehicleID);
 mkdir(bigFolder);
 bigFile = fullfile(bigFolder, sprintf('rawMesh_%s.mat', vehicleID));
@@ -190,10 +196,10 @@ bigValues = [bigValues; 1];
 save(bigFile, 'bigValues', '-v7', '-nocompression');
 changedBig = fcn_CarMesh3D_recordFingerprints(bigFolder);
 assert(~strcmp(changedBig.RawMesh, firstBig.RawMesh));
-% (the memo's limit, made on purpose: other values in a file of the same
-% size, with the file's time set back to the same time. The kept
-% fingerprint is returned; FlagFresh reads the file and returns the true
-% one, and replaces the kept one.)
+% (the hard case, made on purpose: other values in a file of the same
+% size, with the file's time set back to the same time. Every call reads
+% the file, so the very next call gives the true fingerprint, with or
+% without FlagFresh.)
 bigValues = rand(200000, 1);
 save(bigFile, 'bigValues', '-v7', '-nocompression');
 java.io.File(bigFile).setLastModified(bigTime);
@@ -202,17 +208,18 @@ assert(sameListing.bytes == bigListing.bytes && sameListing.datenum == bigListin
 keptBig = fcn_CarMesh3D_recordFingerprints(bigFolder);
 freshBig = fcn_CarMesh3D_recordFingerprints(bigFolder, FlagFresh=true);
 afterBig = fcn_CarMesh3D_recordFingerprints(bigFolder);
-assert(strcmp(keptBig.RawMesh, firstBig.RawMesh));     % (the memo was used: this is the kept value, now out of date)
-assert(~strcmp(freshBig.RawMesh, firstBig.RawMesh));   % (FlagFresh: the file as it is)
-assert(strcmp(afterBig.RawMesh, freshBig.RawMesh));    % (and the memo now holds the true value)
+assert(~strcmp(keptBig.RawMesh, firstBig.RawMesh));    % (the change is seen at once: nothing was kept)
+assert(~strcmp(keptBig.RawMesh, changedBig.RawMesh));
+assert(strcmp(freshBig.RawMesh, keptBig.RawMesh));     % (FlagFresh changes nothing)
+assert(strcmp(afterBig.RawMesh, keptBig.RawMesh));
 assert(strcmp(freshBig.RawMesh, fcn_INTERNAL_expected(bigFile, 'data')));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
-%% TEST case: the memo changes no result (cleared, and passed by)
+%% TEST case: nothing is kept between calls (the function cleared from memory, the same result)
 figNum = 20005;
-fprintf(1,'Figure %.0f: TEST case: with the memo cleared, the same result\n', figNum);
+fprintf(1,'Figure %.0f: TEST case: with the function cleared from memory, the same result\n', figNum);
 withMemo = fcn_CarMesh3D_recordFingerprints(demoFolder);
-clear fcn_CarMesh3D_recordFingerprints   % (this empties what the function kept in memory)
+clear fcn_CarMesh3D_recordFingerprints   % (this would empty anything the function kept in memory)
 withoutMemo = fcn_CarMesh3D_recordFingerprints(demoFolder);
 fresh = fcn_CarMesh3D_recordFingerprints(demoFolder, FlagFresh=true);
 assert(isequal(withMemo, changedRaw) && isequal(withoutMemo, withMemo) && isequal(fresh, withMemo));
