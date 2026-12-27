@@ -431,7 +431,7 @@ Completed in P0 (2026-12-27) from a reading of `fcn_CarMesh3D_main.m` by an agen
 | Row | Action | Today (main, by reading) | Intended: allowed when | Must change | Must not change |
 |---|---|---|---|---|---|
 | TR01 | make a working copy | at opening when none exists, and after every commit and discard: the whole library folder is copied (361, 1451, 1472, 2304) | the vehicle is in the library and has no working copy | a working copy whose facts equal the library's | the library copy |
-| TR02 | save label edits, changed | "Mark lamps and glass" is offered until gate 1 passes (735); "Name each lamp" whenever a mesh exists (1778) | step 1 done | gate 1 `passed` or `failed` to `stale` if what its answer rested on changed; steps 2 and 3 to `outOfDate`; step 4's own state; one journal line | the flips, the answers, the built mesh |
+| TR02 | save label edits, changed | "Mark lamps and glass" is offered until gate 1 passes (735); "Name each lamp" whenever a mesh exists (1778) | by route (settled by the lead 2026-12-27 05:37 from D015, after the supervisor's finding F4; for Sean's reading): through "Mark lamps and glass", step 1's own editor, whenever a mesh exists, also after gate 1 has passed (going back is always possible); through "Name each lamp", step 4, only when gates 1 to 3 are `passed` or `implied` | gate 1 `passed` or `failed` to `stale` if what its answer rested on changed; steps 2 and 3 to `outOfDate`; step 4's own state; one journal line | the flips, the answers, the built mesh |
 | TR03 | save label edits, nothing changed | the painter skips the write (D003) | step 1 done | nothing: no file is written | every fingerprint, the journal |
 | TR04 | answer a gate Yes, its check passing | gate 1 at any time with a mesh; gate 2 is worked out only when gate 1 passed and flips are saved (646) | the gate is not `held`; its step is done | that gate to `passed`; gates below are no longer held by it; one journal line | every edit file |
 | TR05 | answer a gate Yes, its check failing | `failed` for both gates | as TR04 | that gate to `failed` (R2) | as TR04 |
@@ -536,7 +536,43 @@ Four more instances of DF10 were seen: the raw mesh removed, an answer for a gat
 
 **A choice by the case builder that the supervisor should look at:** "held" (R7) is expected only in the cases about a failed gate. Expecting it everywhere would mark most cases "differs" for the one known fault W002.
 
-Still to do in P0b: the two speed items Sean asked for (04:12): one case under the profiler, and saved starting states so a shared setup is made once; then the supervisor's review of the four files.
+**The two speed items (Sean, 04:12; the case builder's second handoff, 05:32).** The lead read `AG1_compare.log` and `AG1_tests.log` (3 PASS, 0 FAIL, 115 s); the profile is the agent's account of `AG1_profile.log`.
+
+Where a case's time goes (one case of 39.3 s under the profiler): 24.7 s is in one routine, `fcn_INTERNAL_lineCrossings` of `fcn_CarMesh3D_outwardSides`. It is reached from the main window's `refresh` through gate 1's automatic check (`fcn_CarMesh3D_assess_lampsAndGlass`, the import report, `fcn_CarMesh3D_findLampCovers`), which is worked out again on every redraw with nothing kept; `refresh` ran 16 times in that case. Opening the window was 4 s, the demo copy 0.1 s, hashing the files 0.04 s. So most of the wait in today's window, for a person as for a test, is one check repeated. This is measured support for section 6.7, item 5 (keep each check's result beside the fingerprint it was worked out for). The files are frozen; nothing in them was changed.
+
+Saved starting states (`StateCache`, an option of `fcn_CarMesh3D_processCasePress`, off by default): the folder after each setup step is kept once and copied for every case that needs it.
+
+| Run of the 45 cases that need no painter | Seconds | Builds |
+|---|---|---|
+| first full run (each case replays its setup) | 2100 | 3 |
+| saved states, none saved yet | 1450 | 2 |
+| saved states, all saved | 1160 | 1 |
+
+That is 45% less time with the states saved. What is left is mostly the window itself: the actions 510 s (265 s of it the one build that a case is about), the marks read back before and after each action 410 s, and opening the window 224 s. So the saved states are worth having, and the larger gain waits for P3 and P4, when the cases run with no window.
+
+The proof that a saved state gives the same result as a replay: nine cases made both ways, 16 of 18 comparisons the same in marks, texts, changed files and the hashes of files never written. The two that differ are one case, and it is a finding:
+
+| # | What was seen | Against | Settled by |
+|---|---|---|---|
+| DF20 | The same case (a damaged mesh file, then its own bytes put back) read "Reviewed" when its setup was replayed and "The mesh changed after the review" when made from a saved state, which runs faster. A read-only check of both folders found every review answer's fingerprint equal to the one worked out now, so "Reviewed" is what the files say (`AG1_diagnose.log`) | theme TH2: the same folder gives the same state | a fault in today's window: its result depends on timing. Likely cause, read from the code and not proven by a run: `fcn_INTERNAL_reviewMatches` (main, about line 2037) keeps its answer in a memo keyed by the files' times, which have one-second steps, so a damage and a put-back inside one second reuse the answer worked out on the damaged file. This is the risk section 6.7, item 7 names; it makes the "ignore every memo" option of gather a need, and it explains the reading in the second slice that this file had put down to the file-time rule. Candidate work item |
+
+Because of DF20 the saved states stay off by default, and the catalogue's note on that case says its result depends on timing. Not exercised: a saved state after a painter step, after a commit or a discard, and a changed source vehicle giving a new key.
+
+Temp data: the runs left about 3.8 GB of demo copies in the Windows temp folder. Nothing was deleted; the folders are on `Project_CarMesh3D\delete_ready.txt` for Sean's review, except the saved states (185 MB), which later runs reuse.
+
+**The supervisor's first review (2026-12-27 05:36): FAIL.** A fresh read-only agent was given sections 1.1, 3.1, 6.3, 6.4, 6.8, 6.9, 11.2, 11.5 and 11.6 of this file, the four case files and the run results, and not the case builder's account. It found the safety of the files and the separation of "seen" from "expected" largely sound, and nine things to fix before a commit. The ones that matter most:
+
+- **F1: the "held" rule (R7) had been left out of most cases because today's window breaks it (W002).** That is an expectation shaped to the window, which 11.2 forbids. Twenty of the 29 "agrees" would differ by W002 alone once all six gates are stated. This is the choice this file flagged for the supervisor after the first handoff; the supervisor ruled against it.
+- **F2: no case could ask for a journal line, or forbid one.** Two refused cases had in fact changed the journal without the comparison saying so.
+- **F3: no "expected before".** One commit case read "agrees" though its starting condition (all six gates passed) was false.
+- **F4: the label-edit cases went through "Name each lamp" while gate 2 was stale,** which the rule of D015 forbids. Settled by the lead in row TR02 above: two routes, with different conditions.
+- F5 to F9: a case that tested nothing, a case wrongly marked as not pressable, repairs without cases, one unsettled expectation, and no guard against a test folder inside a real vehicle's folder.
+
+All nine, and the review's lesser points, went back to the case builder at 05:37 with the lead's two rulings (F4, F8). Nothing is committed from the four files until a second review passes.
+
+What this review shows about the supervisor: it failed a handoff whose tests all passed, for reasons the tests could not see. That is the evidence section 11.7 asked the planted fault to give; the planted fault is still run in P1, for the script check.
+
+Still to do in P0b: the case builder's fixes, a full run of the cases, and the second review.
 
 Not determined by the reading, and left to P0b's cases: whether each editor saves, asks or cancels when it is closed by a commit (a save could be missed: main 1407 to 1420); whether the V&V window lets Approve be chosen with questions unanswered.
 
