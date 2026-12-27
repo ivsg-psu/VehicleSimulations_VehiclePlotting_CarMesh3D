@@ -572,7 +572,72 @@ All nine, and the review's lesser points, went back to the case builder at 05:37
 
 What this review shows about the supervisor: it failed a handoff whose tests all passed, for reasons the tests could not see. That is the evidence section 11.7 asked the planted fault to give; the planted fault is still run in P1, for the script check.
 
-Still to do in P0b: the case builder's fixes, a full run of the cases, and the second review.
+**After the fixes (the case builder's third handoff, 2026-12-27 06:24).** The lead read `AG1_tests.log` (3 PASS, 0 FAIL, 119 s) and checked with `git status` that only the four case files are new; the counts below are the agent's account of `AG1_seen_v2.csv`. The catalogue now has 74 cases, 61 of them pressable. Each states all six gates and seven steps where the rules fix them, the state expected before the action, and whether a journal line is expected. All 61 were pressed once, painter included (1700 s with the saved states).
+
+| Result against the intended tables | Cases |
+|---|---|
+| agrees outright | 0 |
+| differs only by W002 (gates after a gate not passed read as passed, not held) | 15 |
+| differs only by the missing journal line | 1 |
+| differs only by those two | 9 |
+| differs in some other way | 31 |
+| the start itself could not be reached as intended | 4 |
+| unstable (DF20) | 1 |
+| nothing to press in today's windows | 13 |
+
+No case agrees outright, and that is the honest count: with "held" and the journal stated, every pressable case meets W002, the missing journal line, or more. Twenty-five of the 61 differ only by those two, which are one known fault and one feature not yet built. The other differences by tag, in cases: DF10 17, DF16 5, DF02 3, DF03 3, DF15 2, DF08 2, W027 2, and one each for DF05, DF18, DF19, DF20. Today a journal line is written by a painter save, a build and an approval, and by nothing else.
+
+New, each seen once:
+
+| # | What was seen | Against | Settled by |
+|---|---|---|---|
+| DF21 | After gate 1 has passed, "Mark lamps and glass" is disabled (main line 735), so the first step's own editor cannot be reopened; the only way to label edits is then "Name each lamp" | D015: going back to an earlier step is always possible; row TR02 | a fault under D015 as the lead read it into TR02; for Sean's reading with that row |
+| DF22 | A stage-1 cache that exists and cannot be read stops the main window's redraw with "Unable to read file" (`fcn_CarMesh3D_faceDirectionsMesh` line 80). A missing cache falls back to the built mesh; an unreadable one does not | ON01; DF10 | a fault: the one damaged file found so far that stops the window outright. The mesh-forms function (L2) reports the fallback for both; candidate work item |
+| DF23 | Journal lines written in the working copy do not reach the library: a commit skips `meshHistory_` (main 2250), and the library's journal gains only the one "committed" line. A working copy's journal of 36 lines became 35 in the fresh copy after the commit | section 4.2: the journal records every write | a fault for F6's purpose: what happened between two commits is lost at the commit. The commit action (P4) carries the journal; candidate work item |
+
+Two narrowings: DF18's stray `versions\` copy appeared when the painter's Save was pressed with nothing painted, and not when the painter was only opened and closed (one observation each); and DF20's wrong reading has now been seen three times from a saved state and never by replay.
+
+Choices the case builder made that the second review is asked to rule on: a start that differs from the intended one only by a known fault (W002, DF10) does not count as "start not reached"; step 2 is expected `done` for the Fit although no record says what its flips were saved against; and the commit that went through with gate 2 stale is labelled "start not reached", not "differs".
+
+**The second review (a fresh read-only reviewing agent, started 06:26, reported 09:48): pass with conditions.** It ran nothing; its findings are from reading the four files, the logs and this file. Of the first review's nine findings, seven are fixed and two partly (F7, F9). Its eight conditions, each a few lines, went back to the case builder at 09:49:
+
+| # | Condition |
+|---|---|
+| C1 | TC-ON08-a and TC-TR13-e ("before") state a step-7 result that follows ON09's wording, not row ON08 of 6.8 |
+| C2 | TC-TR13-e ("after") does not say the library copy is kept, and counts one journal line with no baseline |
+| C3 | TC-TR13-g ("after") leaves gate 2 unstated, though R4 and R2 give `stale` |
+| C4 | TC-TR11-a does not expect the journal to reach the library (which is DF23), and lists an unchanged file as changed |
+| C5 | Two seen-today tags still say `NEW:` for what are now DF22 and DF23 |
+| C6 | An error inside a case's start is not counted as a failed start; the W002 tag is given without checking that the gate's own step is done |
+| C7 | Two approval checks cannot fail: the library Fit already holds an approval with seven rested-on rows |
+| C8 | The press function's header says nothing is written in the repo, but only four of the repo's folders are refused |
+
+Its rulings on the builder's three choices: all upheld. A start that differs only by W002 is still the intended start underneath, and no row in the seen-today file hides a new difference under that tag (C6 closes the one way it could). Step 2 is rightly expected `done` for the untouched Fit. TC-TR11-a's label is right, and it means this: **the allowed side of TR10 and of TR11 has never been seen working from its true start**, because DF16 keeps that start from being reached today.
+
+Three things it found that are the lead's, not the builder's:
+
+- **R8 cannot give both answers it must give (a gap in this file, to close before P3).** For the untouched Fit, no record says what the flips were saved against, and step 2 is expected `done`. After a label save, the same record is still missing, and row TR02 expects step 2 `outOfDate`. R8 as written compares two fingerprints and one does not exist. A rule for a missing record is needed; one candidate is to compare the labels with the library copy's, as main line 1932 does for the build. AC6 allows only one stated fallback, so adding this one is Sean's decision.
+- **AC9 asks for a journal line for every action, but rows TR01, TR12 and TR14 leave it open,** and a discard removes the folder its line would be written in. Where a discard's line goes is not yet stated.
+- **The cases cannot see three things:** a gate's own state underneath `held` (the contract keeps both, the cases compare one); anything in a place a case leaves unstated (step 6 still reads "Reviewed" after a label save); and a change to the raw mesh or the parameters file, which a case cannot name as kept, so DF17 is not a difference in any case.
+
+**The conditions applied (the case builder's fourth handoff, 09:57), and the lead's check (10:01).** The reviewer judged that no third full review is needed. What the lead checked itself:
+
+- `git status`: the four case files are the only new files.
+- The lead ran the three test scripts in a hidden batch: 3 PASS, 0 FAIL, 173 s, no timer and no figure left (`Project_CarMesh3D\scratch\AG1\AG1_tests.log`, ended 10:01).
+- Read line by line, because no test exercises them: the start-error handling (C6), the W002 tag's new condition, the approval check (C7) and the snapshot after a crash. One fault found and fixed by the lead, one line: when the review file could not be read to its end, the count of differing rested-on rows stayed at the zero it held part-way, so the check could pass on an unreadable file. It is now unknown (NaN) in that case.
+- C1 to C4 read in the catalogue; C5's tags and C8's wider guard are asserted by the tests.
+
+Taken from the builder's account and not checked by the lead: the line numbers of the other changes, and that the Code Analyzer gives no message for the four files.
+
+Left open, and known:
+
+- **The approval check is the weaker of the reviewer's two options.** The rested-on fingerprints are compared with the answers' fingerprints saved in the same file; none is worked out again from the mesh. The function's header says so. It also passes when every rested-on row has a status other than "answered".
+- **No test runs an approval, a window crash, or a gate that reads implied while its step is not done.** The changes for C6 (the tag), C7 and the after-crash snapshot have been read, never run.
+- **The seen-today table still records the 06:20 run.** With the stricter approval check and the new snapshot, the difference lines of TC-TR10-a, TC-TR10-b and TC-ON01-c could change on a new run of the 61 cases. That run (about 1700 s) is owed before the table is next relied on; P4's replay does it in any case.
+- **Row ON08 is read two ways.** Its "next to" state, "nothing to commit on the library's copy", is used in TC-ON08-a as the state the repair leads to, and in TC-TR13-e as the state before the repair, where the folder still holds uncommitted work; TC-TR13-e's state after the repair is the untouched Fit's, though the library has changed. The row is an estimate and cannot be seen today (DF06); it is settled with Q153. Neither case can be pressed.
+- **Each run of the press test leaves about 225 MB of demo copies in the temp folder.** Listed on the delete-ready list each time; a test that leaves nothing behind is a candidate work item.
+
+P0b is done but for Sean's reading of the question lines.
 
 Not determined by the reading, and left to P0b's cases: whether each editor saves, asks or cancels when it is closed by a commit (a save could be missed: main 1407 to 1420); whether the V&V window lets Approve be chosen with questions unanswered.
 
@@ -960,4 +1025,5 @@ Full text with options in `Documents/Claude/work_queue.md`, "Waiting on the user
     - **Q152 (A):** may a step that was done before always be reopened? Options were A follow the design, yes; B follow the code, which locks it again. Sean: A. TR07; it also qualifies Q151's lock.
   - **Corrected 2026-12-27 02:58 (Sean, 02:57; Q154 A, D015).** Claude had written Q152 A as an exception to Q151 A's lock ("or the step was done before"), so that a later step done before stayed open after a change to an earlier one. Sean: "a step lower in the ladder, if reopened and changed, can (and perhaps should) lock the previously open steps above that ladder rung ... getting to step 4 of approvals, and then going back to step 2, this may again lock steps 3 and 4 again until step 2's verification is done." **Q154:** after a person goes back to an earlier step and saves a change, may the later steps that were done before still be opened? Options were A no, later steps lock: one rule, a step is open only when every gate before it is passed or implied; B done-before steps stay open; C open to look, locked to save. Sean: A. Rows TR07 and TR09, rule R5 and line DF01 rewritten; in this file "earlier" and "later" now say the direction, since "above" and "below" were read both ways.
   - **P0b started 2026-12-27 03:00 (Sean: "GO on P0b").** By 03:16, two slices of cases were made by pressing the main window's hooks, hidden, on demo copies of the Fit: 27 cases and 6 put-backs, logs in `Project_CarMesh3D\scratch` (section 6.10, "Seen in a run"). DF02, DF03 and DF10 confirmed; DF15 to DF17 found. The lead made these slices itself, in the scratch folder, to measure the rate (about 14 s a case; a build 268 s) before any case file goes into the repo. Nothing in the repo but this file and the records was changed.
+  - **P0b, 03:16 to 09:49 (Sean away from 04:28; Q155 to Q158, D016, D017).** A third slice opened the painter, hidden (DF18). A case-builder agent wrote the catalogue and the press function (four new files in `Functions/`), measured where the time goes and added saved states (section 6.7's numbers; DF20). A fresh reviewing agent failed the first handoff on nine findings (before the 05:37 commit; section 6.10); the builder fixed them (06:24; DF19, DF21 to DF23 found); a second fresh reviewer passed the files with eight conditions (09:48). Sean's 04:09 aside ("should some of the early compute effort be spent in trying to develop ways to speed up the slow processes") is where the speed work came from. Times before 06:24 are from the chat's labels, not read again.
   - Not done in P0, and said so: nothing in 6.9 or 6.10 was confirmed by a run (P0b's cases do that); the survey did not look inside the label edits or the answers table, nor at the two set-aside folders' files; AnimateCar3D's tests were not run.
