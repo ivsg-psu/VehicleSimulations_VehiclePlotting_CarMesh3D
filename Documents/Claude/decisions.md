@@ -191,3 +191,22 @@ Affects: card #11, which closes once the delete-ready list (holding the other ol
 The TransitConnect's build script is regenerated from the template now, so that its build replays saved face flips: proved first on a demo copy (the build runs and its mesh is compared with today's), then applied to the working copy for Sean to save. The other five vehicles with old scripts wait.  ← Q172 A (W031; design file F5, DF11)
 Why: only the TransitConnect has a working copy. Options not taken: B leave all six until the shared build function (P7); C regenerate all six now.
 Affects: W031 becomes Claude's work; the five others stay listed there.
+
+## D037 · 2026-12-27 15:36 ET · Sean Brennan
+A new vehicle's first mesh is made by an import step before the ladder, "Import the model" (step 0): it needs no labels and no flips. The ladder then starts with a mesh, and D015's one rule keeps no exception.  ← Q173 A (W032; design file DF07)
+Why: today a vehicle with no built mesh cannot move (Build needs gate 2, gate 2 needs gate 1, gate 1 needs a mesh); three such folders are in `DataSomeday`. Options not taken: B Build allowed once, ungated, when no mesh exists; C leave it, new vehicles built outside the window.
+Affects: one new row in the design file's transitions table (6.9) and one new action in P4; the case catalogue's TO-DO for a "first build" row. Not yet edited.
+
+## D038 · 2026-12-27 15:36 ET · Sean Brennan
+The Fit's 36 faces of lost review paint (badge trim, side markers, door-handle trim; lost at the 12-08 save) are not put back. Card #12 closes.  ← Q174 A (W017)
+Why: Sean parked it on 12-10 as nearly invisible. Options not taken: B put the paint back and review again; C keep it parked.
+Affects: W017 closed as not wanted; `Documents/Review_CarMesh3D_Q130_FitReviewPaint.md` stays as the record.
+
+## (no decision) · 2026-12-27 15:36 ET · Q175 answered A, NOT applied
+Sean answered Q175 with A (move the helper `figure.m` to Claude's tools folder, out of git). Claude did not apply it: the question described the file wrongly. It is not a test helper. `fcn_CarMesh3D_main` puts its folder first on the path while it runs a vehicle's build script (main, `fcn_INTERNAL_quietFolder`, about line 2637), looking in the repo's `Utilities\quietFigures` and then `Functions\quietFigures`; the repo's copy is in `Utilities\`, which git ignores, and a tracked test (`script_test_fcn_CarMesh3D_quietFigures.m`) depends on it. Moving it out would not be what Sean was asked. The matter is asked again, correctly, as Q176.
+
+## D039 · 2026-12-27 15:38 ET (about) · Sean Brennan
+The build's hidden-figure stand-in, `figure.m`, is committed under `Functions\quietFigures`, where the main window already looks second; the copy in `Utilities\quietFigures` (which git ignores) goes on the delete-ready list.  ← Q176 A (replaces Q175)
+Why: no other computer got the file, and its tracked test would fail there. Options not taken: B keep it in `Utilities` with a `.gitignore` exception; C leave it.
+Checked by a run at 15:41 (`Project_CarMesh3D\scratch\Q176_check.log`, `Q176_tests.log`): with `Functions` and `Data` on the path as the demo script sets them, `figure` is MATLAB's own; with the new folder first, windows asked for as visible or by number stay hidden; the two copies' code lines are equal; `script_test_fcn_CarMesh3D_quietFigures`, `checkNames` and `checkLayers` pass. Until the old copy is recycled the main window still finds that one first.
+Affects: `Functions/quietFigures/figure.m` (new, with a header warning that nothing else may put the folder on the path). Risk kept in mind: any `addpath(genpath(...))` on `Functions` would replace MATLAB's `figure`; none exists in the repo today.
