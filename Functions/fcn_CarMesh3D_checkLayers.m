@@ -76,9 +76,8 @@ function [findings, flagClean] = fcn_CarMesh3D_checkLayers(options)
 %   - a rule on file times hidden in an L1 helper that L2 or L3 calls;
 %   - system calls (system, dos, !), which can write or remove anything;
 %   - files in subfolders, and files whose names do not start with fcn_;
-%   - in a list that runs over several lines, a quote after a name and
-%     a space ("a b 'text'" on a continuation line) is read as a
-%     transpose, so the text after it is searched as code.
+%   - a quote after a name and a space inside an index's own list,
+%     x{end 'a'}, is read as the start of a text.
 % Known false findings (rare; no fix): case'figure' written with no
 % space, and a variable whose name starts with ui and a small letter
 % (uid) in an L1 to L4 file.
@@ -153,6 +152,12 @@ function [findings, flagClean] = fcn_CarMesh3D_checkLayers(options)
 %   %   % loadCache; AC2 with the repo's window makers and drawing words;
 %   %   % a quote after a space or after "..." read as a transpose where
 %   %   % it is one; known misses listed in the header
+%   % * After the second review: the brackets a line leaves open are
+%   %   % carried to the next line (after continuation dots, and inside a
+%   %   % list with no dots), so a quote on a later line of a list is
+%   %   % read as on its first; a text after @( ) and after a command
+%   %   % with several words (warning off 'id') is a text; a quote after
+%   %   % a space inside a call's brackets, x(end '), is a transpose
 
 % TO-DO:
 %
@@ -569,10 +574,15 @@ function [codeLines, keptLines] = fcn_INTERNAL_readCode(fileName)
 % in quotes as written, codeLines with that text turned to spaces. The
 % two have the same length line by line, so a place found in one is the
 % same place in the other. Block comments (%{ to %}) and what follows a
-% line's continuation dots are comments too.
+% line's continuation dots are comments too. The brackets a line leaves
+% open are carried to the next line, so that a quote on a continuation
+% line of a list is read as it is on the list's first line.
 keptLines = splitlines(fileread(fileName));
 codeLines = keptLines;
 blockDepth = 0;
+carriedBrackets = '';
+startWords = {'function', 'if', 'elseif', 'else', 'for', 'parfor', 'while', 'switch', 'case', 'otherwise', ...
+    'try', 'catch', 'return', 'arguments'};
 for ithLine = 1:numel(keptLines)
     line = keptLines{ithLine};
     trimmed = strtrim(line);
@@ -588,6 +598,14 @@ for ithLine = 1:numel(keptLines)
     end
     numChars = numel(line);
     cutAt = numChars + 1;
+    flagContinues = false;   % (true when the line ends in continuation dots)
+    % The brackets the lines above left open. A line that starts a new
+    % statement by a keyword cannot be inside a list: start again there,
+    % so that one line read wrongly cannot change the rest of the file.
+    if ~isempty(carriedBrackets) && any(strcmp(strtrim(regexp(line, '^\s*[A-Za-z]+', 'match', 'once')), startWords))
+        carriedBrackets = '';
+    end
+    openBrackets = carriedBrackets;
     if ~any(line == '''' | line == '"')
         % (no quote on the line: the comment starts at the first % or ...)
         firstPercent = find(line == '%', 1);
@@ -595,50 +613,80 @@ for ithLine = 1:numel(keptLines)
         if ~isempty(firstPercent)
             cutAt = firstPercent;
         end
-        if ~isempty(firstDots)
-            cutAt = min(cutAt, firstDots(1));
+        if ~isempty(firstDots) && firstDots(1) < cutAt
+            cutAt = firstDots(1);
+            flagContinues = true;
         end
-        keptLines{ithLine} = line(1:cutAt-1);
-        codeLines{ithLine} = line(1:cutAt-1);
-        continue;
-    end
-    code = line;
-    inQuote = '';
-    openBrackets = '';
-    ithChar = 1;
-    while ithChar <= numChars
-        thisChar = line(ithChar);
-        if isempty(inQuote)
-            if thisChar == '%' || (thisChar == '.' && ithChar + 2 <= numChars && strcmp(line(ithChar:ithChar+2), '...'))
-                cutAt = ithChar;
-                break;
-            elseif thisChar == '"'
-                inQuote = thisChar;
-            elseif thisChar == ''''
-                % (a text starts here, unless the quote is a transpose)
-                if fcn_INTERNAL_isTextStart(line, ithChar, openBrackets)
-                    inQuote = thisChar;
-                end
-            elseif thisChar == '(' || thisChar == '[' || thisChar == '{'
+        code = line;
+        bracketColumns = find(ismember(line(1:cutAt-1), '()[]{}'));
+        for ithBracket = 1:numel(bracketColumns)
+            thisChar = line(bracketColumns(ithBracket));
+            if thisChar == '(' || thisChar == '[' || thisChar == '{'
                 openBrackets(end+1) = thisChar; %#ok<AGROW>
-            elseif (thisChar == ')' || thisChar == ']' || thisChar == '}') && ~isempty(openBrackets)
+            elseif ~isempty(openBrackets)
                 openBrackets(end) = [];
             end
-        elseif thisChar == inQuote
-            if ithChar < numChars && line(ithChar+1) == inQuote
-                % (a doubled quote is a quote inside the text)
-                code(ithChar:ithChar+1) = '  ';
-                ithChar = ithChar + 1;
-            else
-                inQuote = '';
-            end
-        else
-            code(ithChar) = ' ';
         end
-        ithChar = ithChar + 1;
+    else
+        code = line;
+        inQuote = '';
+        flagHeader = false(1, numel(openBrackets));   % (for each open bracket: the inputs of an anonymous function, @( )
+        headerEndsAt = 0;                             % (the column where such a bracket closed)
+        ithChar = 1;
+        while ithChar <= numChars
+            thisChar = line(ithChar);
+            if isempty(inQuote)
+                if thisChar == '%'
+                    cutAt = ithChar;
+                    break;
+                elseif thisChar == '.' && ithChar + 2 <= numChars && strcmp(line(ithChar:ithChar+2), '...')
+                    cutAt = ithChar;
+                    flagContinues = true;
+                    break;
+                elseif thisChar == '"'
+                    inQuote = thisChar;
+                elseif thisChar == ''''
+                    % (a text starts here, unless the quote is a transpose)
+                    if fcn_INTERNAL_isTextStart(line, code, ithChar, openBrackets, headerEndsAt)
+                        inQuote = thisChar;
+                    end
+                elseif thisChar == '(' || thisChar == '[' || thisChar == '{'
+                    openBrackets(end+1) = thisChar; %#ok<AGROW>
+                    flagHeader(end+1) = thisChar == '(' && ~isempty(regexp(line(1:ithChar-1), '@\s*$', 'once')); %#ok<AGROW>
+                elseif (thisChar == ')' || thisChar == ']' || thisChar == '}') && ~isempty(openBrackets)
+                    if flagHeader(end)
+                        headerEndsAt = ithChar;
+                    end
+                    openBrackets(end) = [];
+                    flagHeader(end) = [];
+                end
+            elseif thisChar == inQuote
+                if ithChar < numChars && line(ithChar+1) == inQuote
+                    % (a doubled quote is a quote inside the text)
+                    code(ithChar:ithChar+1) = '  ';
+                    ithChar = ithChar + 1;
+                else
+                    inQuote = '';
+                end
+            else
+                code(ithChar) = ' ';
+            end
+            ithChar = ithChar + 1;
+        end
     end
     keptLines{ithLine} = line(1:cutAt-1);
     codeLines{ithLine} = code(1:cutAt-1);
+    % What this line leaves open for the next one: after continuation
+    % dots, every open bracket; with no dots, only a list ([ ] or { },
+    % where a new line is a new row), never a call's bracket. A line with
+    % no code (a comment inside a list) changes nothing.
+    if ~isempty(strtrim(codeLines{ithLine}))
+        if flagContinues || (~isempty(openBrackets) && ~any(openBrackets == '('))
+            carriedBrackets = openBrackets;
+        else
+            carriedBrackets = '';
+        end
+    end
 end
 end % Ends fcn_INTERNAL_readCode
 
@@ -749,45 +797,49 @@ end
 end % Ends fcn_INTERNAL_inputsName
 
 %% fcn_INTERNAL_isTextStart
-function flagText = fcn_INTERNAL_isTextStart(line, ithChar, openBrackets)
+function flagText = fcn_INTERNAL_isTextStart(line, code, ithChar, openBrackets, headerEndsAt)
 % True if the single quote at ithChar starts a text, false if it is a
-% transpose. openBrackets: the brackets open on this line so far.
+% transpose. code: the line with the text in quotes found so far turned
+% to spaces. openBrackets: the brackets open at this place, those left
+% open by the lines above included. headerEndsAt: the column where the
+% inputs of an anonymous function, @( ), closed (0 for none).
 %   x'  a(1)'  [1 2]'  s.f'  "abc"'  x''     a transpose (no space before)
-%   = 'a'  , 'a'  ( 'a'  [x 'a']  {x 'a'}     a text
-%   case 'a'   disp 'a'                       a text (a keyword, or the
-%                                             command form of a call)
-%   y = x ';                                  a transpose after a space
+%   = 'a'  , 'a'  ( 'a'                       a text
+%   [x 'a']  {x(1) 'a'}                       a text (the next element of
+%                                             a list, on any of its lines)
+%   @(q) 'a'                                  a text (what the function gives)
+%   disp 'a'   case 'a'   warning off 'a'     a text (the command form:
+%                                             only words since the
+%                                             statement began)
+%   y = x ';   f(x ')   x(end ')              a transpose after a space
 flagText = true;
 if ithChar == 1
     return;
 end
 previous = line(ithChar-1);
 if ~(previous == ' ' || previous == char(9))
-    flagText = isempty(regexp(previous, '[A-Za-z0-9_\)\]\}\.''"]', 'once'));
+    flagText = ithChar - 1 == headerEndsAt || isempty(regexp(previous, '[A-Za-z0-9_\)\]\}\.''"]', 'once'));
     return;
 end
 % A space before the quote: look at what stands before the space
-before = regexprep(line(1:ithChar-1), '\s+$', '');
+before = regexprep(code(1:ithChar-1), '\s+$', '');
 if isempty(before) || isempty(regexp(before(end), '[A-Za-z0-9_\)\]\}]', 'once'))
     return;   % (the start of the line, or after an operator, a comma, an opening bracket)
 end
-if ~isempty(openBrackets) && (openBrackets(end) == '[' || openBrackets(end) == '{')
-    return;   % (the next element of a list)
+if numel(before) == headerEndsAt
+    return;   % (after the inputs of an anonymous function)
 end
-lastWord = regexp(before, '[A-Za-z_][A-Za-z0-9_\.]*$', 'match', 'once');
-if isempty(lastWord)
-    flagText = false;   % (after a number or a closing bracket)
+if ~isempty(openBrackets)
+    % (in a list, the next element; in a call's or an index's brackets,
+    % a transpose: two inputs are never parted by a space alone)
+    flagText = openBrackets(end) == '[' || openBrackets(end) == '{';
     return;
 end
-keywords = {'case', 'if', 'elseif', 'while', 'switch', 'for', 'parfor', 'return', 'else', 'otherwise', 'end', ...
-    'try', 'catch', 'function', 'global', 'persistent', 'break', 'continue'};
-if any(strcmp(lastWord, keywords))
-    return;
-end
-% (a name at the start of a statement, then a space and a quote, is the
-% command form of a call: disp 'text'. Anywhere else it is a transpose.)
-ahead = regexprep(before(1:end-numel(lastWord)), '\s+$', '');
-flagText = isempty(openBrackets) && (isempty(ahead) || ahead(end) == ';' || ahead(end) == ',');
+% (outside every bracket: the command form of a call when only words
+% stand between the start of the statement and the quote, as in
+% disp 'text'; anywhere else, as after y = x, a transpose)
+statement = regexp(before, '[^;,]*$', 'match', 'once');
+flagText = ~isempty(regexp(statement, '^\s*[A-Za-z_][A-Za-z0-9_]*(\s+[A-Za-z0-9_\.:\-]+)*$', 'once'));
 end % Ends fcn_INTERNAL_isTextStart
 
 %% fcn_INTERNAL_isObjectDelete
