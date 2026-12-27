@@ -1,5 +1,5 @@
 # Work queue: CarMesh3D   (updated 2026-12-17 06:35)
-Next IDs: Q144 · S001 · W029 · D012 · T118 · B003 · L001 · R001
+Next IDs: Q159 · S001 · W034 · D018 · T118 · B003 · L001 · R001
 <!-- Kit v0.9. Read at session start by the startup hook: it shows each card's title, Status, Next by, Next and Waits on, and the other sections down to "Item notes". Claude updates the ID ledger in the same edit that assigns an ID. Moved here 2026-12-02 from the chat session's queue when CarMesh3D moved to Claude Code; Q and T numbers continue from Q120 and T114b. Redrawn 2026-12-11 03:00 as the kit's priorities list; converted 2026-12-15 01:58 to cards (skill session-handoff, cards.md section 4): the old lines are kept under "Item notes". -->
 
 ## Goals
@@ -21,7 +21,7 @@ Next IDs: Q144 · S001 · W029 · D012 · T118 · B003 · L001 · R001
 - **Answer queue**: the window where Sean answers Claude's questions and test steps (`zzPostItem`, `Project_CarMesh3D\answerQueue`).
 
 ## Priorities
-*As of: 2026-12-17 02:50. Testing is now one panel at a time with working examples (D009, Q142 A): no T-steps through the main window; the main window is tested only for its gating.*
+*As of: 2026-12-27 02:47 (card #17 added). Testing is now one panel at a time with working examples (D009, Q142 A): no T-steps through the main window; the main window is tested only for its gating.*
 
 ### #1 The Fit's "Are lamps and glass labeled?" answer is kept while its labels are unchanged
 *The gate was right: label edits saved after Sean's 12-08 Yes turned 4 faces glass. Sean: put them back (Q141 A, D010).*
@@ -275,10 +275,37 @@ Next IDs: Q144 · S001 · W029 · D012 · T118 · B003 · L001 · R001
 - **As of:** 2026-12-17 02:55
 - **ID:** W028
 
+### #17 A vehicle's process state can be asked, tested and debugged with no window open
+*Sean asked (12-25) for a structure that takes state-flow debugging out of the GUI; the design is `Documents/Documentation_CarMesh3D_processStructure.md` (D012, D013). Sean said GO on its first phase, P0, on 12-27 02:32; P0's reading and tables are done and wait on Sean's reading. Rank proposed by Claude as last; Sean re-ranks.*
+- **Status:** Waiting
+- **Goal:** G1
+- **What:** five layers (vehicle record, mesh products, process state, actions, windows), built as new functions and tests first (phases P0 to P4), with every test case read from one table of allowed transitions; the windows are switched over only afterwards (P5), with Sean.
+- **Why:** 8 of 10 open problems sit below the window layer, and the only way to ask about a gate today is to build the main window (its test takes 445 to 678 s).
+- **How:** the design file's plan (section 13) and its agent rules (sections 11.4 to 11.9); a script check and a fresh reviewing agent guard twelve constraints (section 3.1).
+- **Then:** the open cards on gates, file times and label edits (#3, #15, #16) are built inside this structure, not separately.
+- **Next by:** Sean
+- **Next:** Sean reads the "Intended" column of the transitions table (design file, section 6.9) and the differences list (section 6.10), and says GO on P0b; Claude then makes the case vehicle and the cases. (Q150 to Q152 answered 12-27 02:47, D014.)
+- **Sean's part:** Light: about 30 to 45 min for the two tables now; later one short T-step per window in P5.
+- **Duration:** Claude 50 to 85 h over P0b to P6 (a guess, 12-27; to be given again from measured rates after the first five cases), Sean 2.5 to 4 h
+- **Can start:** now
+- **Waits on:** the case-builder agent's handoff (its full run of the cases was expected to end about 04:25 on 12-27); Sean's reading of the design file's sections 6.9 and 6.10 can go on meanwhile.
+- **As of:** 2026-12-27 04:12
+- **W-items:**
+  - W029 (Sean, light): the build-out itself, by the design file's phases. P0 done 12-27 (stage-1 flips point settled; 43 scripts compared; 47 folders surveyed; transitions table completed; contract written; coverage tool verified). P0b started 12-27 03:00 (Sean's GO): 27 cases made through the hidden main window on demo copies of the Fit (logs `Project_CarMesh3D\scratch\P0b_slice.log`, `P0b_slice2.log`); DF15 to DF17 found (design file, section 6.10). Painter cases made 03:18 (Q155 A; `P0b_slice3.log`): 33 cases in all; W027 reproduced; DF18 found. Next: a case-builder agent (started 03:21) writes the catalogue and the case-pressing function as four files in `Functions/`; then a reviewing agent checks them against the constraints. Added to P0b by Sean (12-27 04:12, "Yes, please do that"): (1) each shared starting state is made once and copied for the cases that need it, so setups and builds are not repeated; (2) one case is run under the profiler to see where the window-opening time goes. Both stay inside the case builder's own files; they start after the agent's handoff.
+  - W030 (Claude, waiting): the header of `fcn_CarMesh3D_faceDirectionsMesh` says its mesh is from before the fit and has no flips applied; both are out of date (design file, F3). Resumes when: the file is no longer frozen (after P4).
+  - W031 (Sean, light): six vehicles' build scripts are older copies that never replay saved face flips (TransitConnect, Frontier, Civic FL5, Camry XV30LE, Accord LX, Accord SE), so Turn Faces Outward's work would be ignored by their builds; the TransitConnect has a working copy. Next: Sean says whether Claude regenerates the TransitConnect's script from the template (design file, F5, DF11).
+  - W032 (Sean, light): a vehicle with no built mesh cannot move on the ladder (Build needs gate 2, gate 2 needs gate 1, gate 1 needs a mesh); 3 such folders are in `DataSomeday`. Next: Sean says how a new vehicle's first build should start (design file, DF07).
+  - W033 (Claude, waiting): the "set aside" dialog says the copy is "listed as unfinished work", and no code lists set-aside folders; 2 exist in `Working\` (design file, DF13). Resumes when: P5.
+
 ## Waiting on the user
 *Only what is still undecided or untested; answered items come off as soon as they are read. A BUG answer closes the test and the fix moves to Details or Bugs.*
 ### Questions
 *Self-contained: files, items, options (recommended first), what each leads to. Full text of every open Q and T: the answer queue (`Project_CarMesh3D\answerQueue\openItems.json`; snapshot `Project_CarMesh3D\Documents\Claude\open_items_snapshot_2026_12_02.json`). None is changed, closed or renumbered without Sean's permission (Sean, 12-02 01:41).*
+- Q150, Q151, Q152 (12-27, W029): answered A, A, A at 02:47 (D014): saving to the library needs all six gates; a gate not passed locks the steps below it; a step done before can always be reopened. Q154 answered A at 02:58 (D015), correcting the last point: going back is always possible, and a change saved there locks every later step until that step's gate is answered again.
+- Q156, Q157, Q158 (12-27, W029): answered A, A, A at 04:28 (D017): overnight, unattended, Claude finishes P0b and does P1 and P2, stopping before P3; hidden painter and builds allowed while Sean is away; keep-awake asked for. No commits overnight.
+- Q155 (12-27, W029): answered A about 03:17 (D016): the painter may be opened hidden now, for P0b's cases, on 12-27 only.
+- For Sean's reading, not a question yet (design file, section 6.10, seen in runs on 12-27): DF15 (a gate held by an earlier gate can be answered, and the answer counts later); DF16 (gate 2's state follows the stage-1 cache, so a build makes it stale and a commit makes it pass again with no answer); DF18 (opening the painter leaves a timestamped copy in `versions\` that counts as a change).
+- Q153 (12-27 02:40, W029, not asked yet): a library copy changed after a working copy was made is not noticed today, and a commit would write the older files over the newer (DF06). Seeing it needs a small record in the working copy of what it started from. A add that record (a file in `Working\<ID>\`, never in the library); B leave as today.
 - Answer queue cleared 12-17 02:48 (Q142 A, D009): T110-T116, Q120, Q123, Q124, Q136 closed as stale; Q140 (A, D011) and Q141 (A, D010) answered. The queue is empty.
 - Q125 (12-08 17:00, asked in the chat): `answerQueue\answers.jsonl` has no answer after 2026-11-30 11:00, though T110-T115, Q120, Q123 and Q124 are open in `openItems.json`. Is the window open and writing to that folder? **Answered A (12-08 17:0x).** Result (12-09 01:00): the screenshot could not show MATLAB's windows (they belong to `matlab.exe`, which is not the granted "MATLAB R2025b"); Sean declined access to `matlab.exe`. Still unknown whether the window is open: Sean to check. (Since W018, a window opened after the 12-10 merge lists itself in `Working\openWindows`.)
 - Q137 (12-14 18:28, W023, asked in the chat): how should the build match a saved face flip to its face, now that overlay faces are lifted 2 mm after the flips are replayed? A the build finds each flip's face by matching against the faces' lifted positions (a trial lift), then flips those faces before the real lift (recommended: the saved points are the lifted face centres, so the match is exact; saved files unchanged; to be proved by a test on the Fit); B the window saves each flip at the face's position before the lift (changes what is saved; old saves need converting); C match on the saved direction too (weak: an overlay faces the same way as the surface under it). These replace W023's earlier A/B/C (C there, replay after the lift, is known not to fix the 6).
