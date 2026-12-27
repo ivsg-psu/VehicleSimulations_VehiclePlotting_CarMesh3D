@@ -235,6 +235,10 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %   %   % its repair follow the repair table; the script's repair leaves
 %   %   % gate 2 stale; the commit case names the journal and the lamp
 %   %   % functions; tags DF22 and DF23
+%   % * Row TR16 added (drafted with Claude; Sean's decisions D025 to
+%   %   % D027): a label edit that leaves the covers the same. Cases
+%   %   % TC-TR02-a and TC-TR02-c (a body face painted as trim) are now
+%   %   % TC-TR16-a and TC-TR16-b; nothing else about them changed
 
 % TO-DO:
 %
@@ -298,7 +302,7 @@ end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 rowList = {
     'TR01', 'transition', 'make a working copy'
-    'TR02', 'transition', 'save label edits, changed'
+    'TR02', 'transition', 'save label edits that change the covers'
     'TR03', 'transition', 'save label edits, nothing changed'
     'TR04', 'transition', 'answer a gate Yes, its check passing'
     'TR05', 'transition', 'answer a gate Yes, its check failing'
@@ -312,6 +316,7 @@ rowList = {
     'TR13', 'transition', 'a repair (one row per repair of the repair table)'
     'TR14', 'transition', 'set a working copy aside'
     'TR15', 'transition', 'resume a working copy'
+    'TR16', 'transition', 'save label edits that leave the covers the same'
     'FT01', 'forbidden',  'answer a gate that is held'
     'FT02', 'forbidden',  'build while gate 2 is not passed'
     'FT03', 'forbidden',  'save flips while gate 1 is not passed'
@@ -426,23 +431,30 @@ caseList(end+1,:) = {'TC-TR01-a', 'opening the main window makes a working copy 
     fcn_INTERNAL_expect(fresh, 'LibraryKeep', allFiles), ...
     'TR01; R2 (gate 1''s saved answer rests on other fingerprints); R7', true};
 
-% --- TR02: save label edits, changed. Two routes (D015, as settled by
-% the lead on 2026-12-27): "Mark lamps and glass", the first step's own
-% editor, is always allowed once a mesh exists, also after gate 1 has
-% passed (going back is always possible); "Name each lamp" (step 4) is
-% allowed only when gates 1 to 3 are passed or implied.
-caseList(end+1,:) = {'TC-TR02-a', 'Mark lamps and glass: a body face painted as trim, gate 1 stale', ...
+% --- TR02 and TR16: save label edits. A saved edit is judged by what it
+% changed, not by which window saved it (Sean, 2026-12-27: decisions D025
+% to D027; the design file's rule R9). TR02: the edit changes which faces
+% are covers (a body face painted as glass): gate 1 goes stale. TR16: the
+% covers stay the same (a body face painted as trim): gate 1 keeps its
+% answer. Which window may open is as before (D015): "Mark lamps and
+% glass", the first step's own editor, whenever a mesh exists, also after
+% gate 1 has passed; "Name each lamp" (step 4) only when gates 1 to 3 are
+% passed or implied.
+% (TC-TR16-a and TC-TR16-b were TC-TR02-a and TC-TR02-c until 2026-12-27
+% 15:00; the runs saved before then, AG1_seen_v2 and AG1_seen_v3 in
+% Project_CarMesh3D\scratch\AG1, hold them under the old names.)
+caseList(end+1,:) = {'TC-TR16-a', 'Mark lamps and glass: a body face painted as trim, gate 1 stale', ...
     {}, fresh, 'paintFix1:trim:300', ...
     fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
-    'TR02; D015 (the first step''s editor is always allowed); R8', true};
+    'TR16; D015 (the first step''s editor is always allowed); R8; R9 (trim is not a cover: gate 1 is not touched and stays stale)', true};
 caseList(end+1,:) = {'TC-TR02-b', 'Mark lamps and glass: a body face painted as glass, gate 1 failed: it goes stale', ...
     {'gate1No'}, gateOneNo, 'paintFix1:glass:500', ...
     fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
     'TR02 (gate 1 passed or failed to stale); R2; R8', true};
-caseList(end+1,:) = {'TC-TR02-c', 'Mark lamps and glass after gate 1 passed (going back): a body face painted as trim, gate 1 stays passed', ...
+caseList(end+1,:) = {'TC-TR16-b', 'Mark lamps and glass after gate 1 passed (going back): a body face painted as trim, gate 1 stays passed', ...
     {'gate1Yes'}, gateOneYes, 'paintFix1:trim:300', ...
     fcn_INTERNAL_expect(labelsKept, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
-    'TR02; D015 (going back to an earlier step is always possible); R1 (what gate 1''s answer rested on did not change); R8', true};
+    'TR16; D015 (going back to an earlier step is always possible); R1 and R9 (the covers, which gate 1''s answer rests on, did not change); R8', true};
 caseList(end+1,:) = {'TC-TR02-d', 'Mark lamps and glass after gate 1 passed: a body face painted as glass, gate 1 goes stale', ...
     {'gate1Yes'}, gateOneYes, 'paintFix1:glass:500', ...
     fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
@@ -846,9 +858,9 @@ noLine = 'no journal line was written';
 notSaid = 'the window still shows marks, and nothing says a file is damaged or names it';
 seenList = {
     'TC-TR01-a', 'differs', {'W002'}, notHeld
-    'TC-TR02-a', 'differs', {'W002'}, [notHeld '. The edit, the states of gate 1 and steps 2 and 3, and one journal line were as expected']
+    'TC-TR16-a', 'differs', {'W002'}, [notHeld '. The edit, the states of gate 1 and steps 2 and 3, and one journal line were as expected']
     'TC-TR02-b', 'differs', {'W002'}, [notHeld '. Gate 1 went from failed to stale, as expected']
-    'TC-TR02-c', 'differs', {'DF21', 'W002', 'NEW:journal'},'DF21: with gate 1 passed the button "Mark lamps and glass" is disabled (Enable off), so the painter did not open and nothing was saved; so no label edit and no journal line. Also W002'
+    'TC-TR16-b', 'differs', {'DF21', 'W002', 'NEW:journal'},'DF21: with gate 1 passed the button "Mark lamps and glass" is disabled (Enable off), so the painter did not open and nothing was saved; so no label edit and no journal line. Also W002'
     'TC-TR02-d', 'differs', {'DF21', 'W002', 'NEW:journal'}, 'DF21: with gate 1 passed the button "Mark lamps and glass" is disabled (Enable off), so the painter did not open; gate 1 stayed passed; no label edit and no journal line. Also W002'
     'TC-TR02-e', 'differs', {'DF03', 'W002'}, 'DF03: "Name each lamp" opened the painter with gate 2 stale (closed with nothing saved; no file changed). Also W002'
     'TC-TR02-f', 'differs', {'W002'}, [notHeld '. Step 4''s painter opened, gate 1 went stale, one journal line: as expected']

@@ -15,6 +15,8 @@
 %   % * After the second review: the allowed tags are DF01 to DF23; a
 %   %   % repair that replaces the working copy states no journal count;
 %   %   % the commit case and two repair cases are checked by name
+%   % * Row TR16 (drafted with Claude): 36 rows; TR02 needs four cases
+%   %   % and TR16 two; TR16 is a writing row
 
 % TO-DO:
 %
@@ -36,7 +38,7 @@ oneCase = cases(strcmp({cases.ID}, 'TC-TR04-a'));
 
 % Check variable types and sizes
 assert(isstruct(cases) && iscolumn(cases) && numel(cases) == 74);
-assert(isstruct(rows) && numel(rows) == 35);
+assert(isstruct(rows) && numel(rows) == 36);   % (35 until 2026-12-27, when row TR16 was added)
 assert(isscalar(oneCase));
 
 % Check variable values: gate 1 answered Yes on a fresh working copy
@@ -53,7 +55,7 @@ assert(isempty(findobj('Number',figNum)));
 figNum = 20001;
 fprintf(1,'Figure %.0f: TEST case: the rows\n', figNum);
 [cases, rows] = fcn_CarMesh3D_processCases;
-wantedRows = [arrayfun(@(n) sprintf('TR%02d', n), 1:15, 'UniformOutput', false), ...
+wantedRows = [arrayfun(@(n) sprintf('TR%02d', n), 1:16, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('FT%02d', n), 1:6, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('ON%02d', n), [1 2 4 5 6 7 8 9 10], 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('ERR%02d', n), 1:5, 'UniformOutput', false)];
@@ -73,7 +75,7 @@ casesWithNoRow = caseIDs(~ismember(caseRows, {rows.ID}));
 assert(isempty(casesWithNoRow), 'Cases whose row is not a row: %s', strjoin(casesWithNoRow, ', '));
 % (the least number of cases of a row: one, and more where the row has an
 % allowed and a refused side, several files, or one case per repair)
-leastCases = {'TR02', 5; 'TR03', 2; 'TR04', 2; 'TR06', 2; 'TR07', 2; 'TR09', 2; 'TR10', 2; 'TR11', 3; 'TR13', 7; ...
+leastCases = {'TR02', 4; 'TR16', 2; 'TR03', 2; 'TR04', 2; 'TR06', 2; 'TR07', 2; 'TR09', 2; 'TR10', 2; 'TR11', 3; 'TR13', 7; ...
     'FT01', 2; 'ON01', 2; 'ERR03', 6; 'ERR05', 4};
 for ithRow = 1:numel(rows)
     least = 1;
@@ -174,7 +176,7 @@ assert(isempty(findobj('Number',figNum)));
 %% TEST case: the rows that write expect a journal line; the rows that write nothing expect none
 figNum = 20004;
 fprintf(1,'Figure %.0f: TEST case: the journal\n', figNum);
-writingRows = {'TR02', 'TR04', 'TR05', 'TR06', 'TR07', 'TR08', 'TR09', 'TR10', 'TR11', 'TR13'};
+writingRows = {'TR02', 'TR16', 'TR04', 'TR05', 'TR06', 'TR07', 'TR08', 'TR09', 'TR10', 'TR11', 'TR13'};
 for ithRow = 1:numel(writingRows)
     ofRow = cases(strcmp({cases.Row}, writingRows{ithRow}));
     % (but for a case whose working copy is replaced by a new one, which

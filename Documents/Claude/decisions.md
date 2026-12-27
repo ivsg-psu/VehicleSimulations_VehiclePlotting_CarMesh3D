@@ -166,3 +166,8 @@ Affects: `CLAUDE.md` (Commands, Conventions), edited on the `claude/` branch for
 Claude develops the main window and its child windows directly in the repo on the `claude/` branch: no dev copy, no deploy step. Before editing a file of a window that is open (seen in `Working\openWindows`), Claude asks Sean to close it.  ← Q168 A (W006, card #5)
 Why: the dev folder added a copy step (on 12-14 it listed 11 files as changed that differed only in line endings) and which-copy checks; on 12-27 P0b, P1 and P2 were built in the repo with no dev copy. Options not taken: B keep the dev folder and deploy; C the branch for new files, the dev folder for the windows until P5.
 Affects: `CLAUDE.md` (Commands: Dev copies, Tests), `scratch\shell_dev` and `tools\zz_deploy_shell.m` (retired only after Claude has checked that `shell_dev` holds nothing the repo lacks; not yet checked). Not yet tried: the open-window check used before an edit.
+
+## D032 · 2026-12-27 14:24 ET · Sean Brennan
+The run of the 61 pressable cases, which opens the painter hidden, may run now with Sean at the computer; Sean accepts that the cursor may jump, and PAUSE stops the batch.  ← Q169 A
+Why: Claude's question of 14:21 asked for a hidden 28-minute run and did not say the painter was in it; D017's permission for the hidden painter had ended when Sean came back. Options not taken: B only the cases without the painter; C wait until Sean is away.
+Affects: that one run (14:25 to about 14:56). It is not a standing permission (`CLAUDE.md`, Gotchas).
