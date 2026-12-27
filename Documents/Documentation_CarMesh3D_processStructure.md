@@ -921,6 +921,24 @@ A writer refuses data that breaks its file's rule (an edit with an empty filter:
 
 **The check.** `fcn_CarMesh3D_checkLayers`, in the style of `fcn_CarMesh3D_checkNames`: its EDIT HERE block lists each new function's layer and the two "not yet" lists (AC3, AC7).
 
+**The check as built, and what building it showed about this contract (P1, 2026-12-27 10:19).** A builder agent wrote the check and its test; the lead ran the test (2 PASS with the naming check, 14 s); a fresh reviewing agent, reading only, passed it with ten conditions, which went back to the builder. The reviewer was asked what would get past the check. Its thirteen likely escapes are the reason for the conditions: an unlisted new file was skipped altogether; classify was not held to AC4; a file time read through `fcn_CarMesh3D_fileStamps` (field `Date`) was not seen; nor was a `load` whose inputs do not say "mesh", a `delete` of a variable, or a window opened through one of the repo's own window functions. The check implements the "Script" parts of AC1 to AC8. It does not implement the review halves of AC6 and AC8, nor AC9 to AC12, which are cases and review.
+
+The check is a search of source text, so some things it cannot see by its nature, and they stay the supervisor's: names built as text (`eval`, `feval`, `str2func`), a handle to a writer passed around, a file-time rule hidden in an L1 helper, files in subfolders or without the `fcn_` prefix. The "not yet" lists work per file, so a listed file may gain new calls unseen until it is switched over.
+
+Open points of the contract, each the lead's to close before the phase named. The reviewer ruled that the check is right in each and the contract incomplete; none gets an exemption in the check, since a waiver of a constraint is Sean's to give:
+
+| # | Gap | Close before |
+|---|---|---|
+| CG1 | AC6 allows one file-time fallback "in one named function"; no function is named. It must not be an L1 function, where AC6 does not look | P3 |
+| CG2 | AC5 forbids gather from reading the journal, but the facts hold `Exists.Journal` and `Readable.Journal`. An L1 function must give those two flags without returning any journal content | P3 |
+| CG3 | Finding ON02 ("a file changed outside") needs to know that the journal has no line for the change; AC5 forbids gather from reading the journal, and the facts have no field for it. A conflict between 6.8 and AC5; may need Sean | P3 |
+| CG4 | This contract puts the steps, transitions and repair tables in `fcn_CarMesh3D_processSteps`; AC4 forbids decide and classify from calling it; 6.2 and 6.8 put the steps list in decide's file and the repair table in classify's. How the tables reach decide and classify is not said | P3 |
+| CG5 | AC8 allows writes only in L1 writers, and no L1 function copies, moves or removes a whole folder, which make-working-copy, commit, set-aside and discard all need | P4 |
+| CG6 | The same for the build: main's build code makes folders, saves and copies files (main about 2696 to 2760), mostly in a temporary folder; the contract gives those writes no home | P4 |
+| CG7 | `fcn_CarMesh3D_editLampFunctions` writes the lamp file through `fcn_CarMesh3D_lampFunctions` with `FlagSave` (about line 1032); the check sees this for L2 and L3 now, and must for L5 before the window is switched over | P5 |
+| CG8 | Four files open windows and are on no layer list: `windowShell`, `loadingWindow`, `animateChecks`, `answerQueue`. The check treats a call to them from L1 to L4 as opening a window; whether they join the L5 list (and its AC3 questions) is not decided | P5 |
+| CG9 | `fcn_CarMesh3D_meshWithLabelEdits` and `fcn_CarMesh3D_faceDirectionsMesh` are to become thin calls of the mesh-forms function (5.1); they are frozen until P5, and should be listed as L2 when they change, so that AC6 covers them | P5 |
+
 **What the wrapped functions' callers require** (a reading agent's search of both repos, 2026-12-27; counts are code calls):
 
 | Function | Calls in CarMesh3D | In AnimateCar3D | What must not change |
