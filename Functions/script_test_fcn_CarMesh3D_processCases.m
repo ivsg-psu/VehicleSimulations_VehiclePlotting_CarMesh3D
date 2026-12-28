@@ -28,6 +28,12 @@
 %   %   % by name
 %   % * After the rulings RL44 to RL54 (drafted with Claude): 85 cases;
 %   %   % ON08 changes no word (RL49); TC-TR17-c (RL53)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processCases
+%   % * Plan step P4 (drafted with Claude): 44 rows and 92 cases with rows
+%   %   % TR19 to TR24; seven tokens for the new actions; the repair of
+%   %   % ON01 is expected refused (ruling RL67), so a repair case that is
+%   %   % refused keeps its finding; the new rows by name
 
 % TO-DO:
 %
@@ -48,8 +54,8 @@ fprintf(1,'Figure %.0f: %s\n',figNum, titleString);
 oneCase = cases(strcmp({cases.ID}, 'TC-TR04-a'));
 
 % Check variable types and sizes
-assert(isstruct(cases) && iscolumn(cases) && numel(cases) == 85);   % (74, then 77 with TC-TR11-d and row TR17, then 84 with the rulings RL18 to RL32, then TC-TR17-c)
-assert(isstruct(rows) && numel(rows) == 38);   % (35, then TR16, TR17; then ON07 withdrawn, ON11 and TR18 added)
+assert(isstruct(cases) && iscolumn(cases) && numel(cases) == 92);   % (74, then 77 with TC-TR11-d and row TR17, then 84 with the rulings RL18 to RL32, then TC-TR17-c, then 7 for rows TR19 to TR24)
+assert(isstruct(rows) && numel(rows) == 44);   % (35, then TR16, TR17; then ON07 withdrawn, ON11 and TR18 added; then TR19 to TR24)
 assert(isscalar(oneCase));
 
 % Check variable values: gate 1 answered Yes on a fresh working copy
@@ -66,7 +72,7 @@ assert(isempty(findobj('Number',figNum)));
 figNum = 20001;
 fprintf(1,'Figure %.0f: TEST case: the rows\n', figNum);
 [cases, rows] = fcn_CarMesh3D_processCases;
-wantedRows = [arrayfun(@(n) sprintf('TR%02d', n), 1:18, 'UniformOutput', false), ...
+wantedRows = [arrayfun(@(n) sprintf('TR%02d', n), 1:24, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('FT%02d', n), 1:6, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('ON%02d', n), [1 2 4 5 6 8 9 10 11], 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('ERR%02d', n), 1:5, 'UniformOutput', false)];
@@ -86,7 +92,7 @@ casesWithNoRow = caseIDs(~ismember(caseRows, {rows.ID}));
 assert(isempty(casesWithNoRow), 'Cases whose row is not a row: %s', strjoin(casesWithNoRow, ', '));
 % (the least number of cases of a row: one, and more where the row has an
 % allowed and a refused side, several files, or one case per repair)
-leastCases = {'TR02', 4; 'TR16', 2; 'TR03', 2; 'TR04', 2; 'TR06', 2; 'TR07', 2; 'TR09', 5; 'TR10', 2; 'TR11', 4; 'TR13', 8; 'TR17', 3; 'TR18', 2; ...
+leastCases = {'TR02', 4; 'TR16', 2; 'TR03', 2; 'TR04', 2; 'TR06', 2; 'TR07', 2; 'TR09', 5; 'TR10', 2; 'TR11', 4; 'TR13', 8; 'TR17', 3; 'TR18', 2; 'TR19', 2; ...
     'FT01', 2; 'ON01', 3; 'ON11', 3; 'ERR03', 6; 'ERR05', 4};
 for ithRow = 1:numel(rows)
     least = 1;
@@ -192,7 +198,7 @@ assert(isempty(findobj('Number',figNum)));
 %% TEST case: the rows that write expect a journal line; the rows that write nothing expect none
 figNum = 20004;
 fprintf(1,'Figure %.0f: TEST case: the journal\n', figNum);
-writingRows = {'TR02', 'TR16', 'TR04', 'TR05', 'TR06', 'TR07', 'TR08', 'TR09', 'TR10', 'TR11', 'TR13', 'TR17', 'TR18'};
+writingRows = {'TR02', 'TR16', 'TR04', 'TR05', 'TR06', 'TR07', 'TR08', 'TR09', 'TR10', 'TR11', 'TR13', 'TR17', 'TR18', 'TR19', 'TR24'};
 for ithRow = 1:numel(writingRows)
     ofRow = cases(strcmp({cases.Row}, writingRows{ithRow}));
     % (but for a case whose working copy is replaced by a new one, which
@@ -204,24 +210,37 @@ for ithRow = 1:numel(writingRows)
     assert(~isempty(allowed) && all(arrayfun(@(oneOf) isequal(oneOf.Expected.JournalLines, 1), allowed)), ...
         'The row %s has an allowed case that does not expect exactly one journal line.', writingRows{ithRow});
 end
-quietRows = {'TR03', 'TR15', 'FT01', 'FT02', 'FT03', 'FT04', 'FT05', 'FT06'};
+% (the repeats that change nothing, rulings RL79 and RL84: TR21, TR22 and
+% TR23 write nothing at all; TR20, the build, is not here: the vehicle's
+% own script may add a line, so its journal is not fixed)
+quietRows = {'TR03', 'TR15', 'TR21', 'TR22', 'TR23', 'FT01', 'FT02', 'FT03', 'FT04', 'FT05', 'FT06'};
 for ithRow = 1:numel(quietRows)
     ofRow = cases(strcmp({cases.Row}, quietRows{ithRow}));
     assert(all(arrayfun(@(oneOf) isequal(oneOf.Expected.JournalLines, 0), ofRow)), ...
         'The row %s has a case that does not expect the journal unchanged.', quietRows{ithRow});
 end
-% (every repair case: the finding gone, one journal line)
+% (every repair case: the finding gone, one journal line; but for a repair
+% that is refused, which leaves the finding and the class as they were:
+% the repair of ON01 until plan step P7, ruling RL67)
 repairCases = cases(strcmp({cases.Row}, 'TR13'));
 repairFindings = cell(1, numel(repairCases));
+refusedRepairs = cell(1, 0);
 for ithCase = 1:numel(repairCases)
     before = repairCases(ithCase).ExpectedBefore;
     % (what is repaired: the state's finding, in an off-nominal folder; or
     % the health check's notice, in a nominal one: ruling RL25)
     assert(strcmp(before.Class, 'offNominal') ~= ~isempty(before.Notice), '%s: a repair of a finding and of a notice, or of neither', repairCases(ithCase).ID);
     repairFindings{ithCase} = [before.Finding, before.Notice];
-    assert(strcmp(repairCases(ithCase).Expected.Class, 'nominal') && isempty(repairCases(ithCase).Expected.Notice));
+    if repairCases(ithCase).Expected.FlagRefused
+        refusedRepairs{end+1} = repairFindings{ithCase}; %#ok<SAGROW>
+        assert(strcmp(repairCases(ithCase).Expected.Class, before.Class) && strcmp(repairCases(ithCase).Expected.Finding, before.Finding), ...
+            '%s: a refused repair that changes the class or the finding', repairCases(ithCase).ID);
+    else
+        assert(strcmp(repairCases(ithCase).Expected.Class, 'nominal') && isempty(repairCases(ithCase).Expected.Notice));
+    end
     assert(startsWith(repairCases(ithCase).Action, 'repair:') && strcmp(repairCases(ithCase).Action(8:end), repairFindings{ithCase}));
 end
+assert(isequal(refusedRepairs, {'ON01'}), 'The repairs expected refused: %s (only that of ON01 is, until plan step P7)', strjoin(refusedRepairs, ', '));
 % (a repair never runs on the library copy: 6.8, rule 2)
 assert(all(arrayfun(@(oneOf) isempty(oneOf.Expected.LibraryChange), repairCases)));
 % (by name: the commit makes the library's journal change too, and keeps
@@ -313,8 +332,11 @@ for cacheID = {'TC-ON01-a', 'TC-ON01-c'}
     assert(isequal(cacheCase.Expected.Gates, {'notKnown', 'held', 'held', 'held', 'held', 'held'}) && strcmp(cacheCase.Expected.Steps{2}, 'notKnown') ...
         && strcmp(cacheCase.Expected.Finding, 'ON01'));
 end
+% (ruling RL67: until plan step P7 that repair is refused, and nothing changes)
 cacheRepair = byID('TC-TR13-i');
-assert(strcmp(cacheRepair.Action, 'repair:ON01') && isequal(cacheRepair.Expected.FilesExist, {'Stage1'}) && isempty(cacheRepair.Expected.KeptInVersions));
+assert(strcmp(cacheRepair.Action, 'repair:ON01') && cacheRepair.Expected.FlagRefused && strcmp(cacheRepair.Expected.Finding, 'ON01') ...
+    && isempty(cacheRepair.Expected.FilesExist) && isempty(cacheRepair.Expected.KeptInVersions) && contains(cacheRepair.Source, 'RL67'));
+assert(isequal(cacheRepair.Expected.Gates, cacheRepair.ExpectedBefore.Gates) && strcmp(cacheRepair.Expected.Gates{1}, 'notKnown'));
 % (RL24: no start record is finding ON11: a commit is refused, a save is
 % allowed, and the repair writes the record)
 assert(strcmp(byID('TC-ON11-a').Expected.Finding, 'ON11') && isequal(byID('TC-ON11-a').Expected.Gates, byID('TC-ON11-a').ExpectedBefore.Gates));
@@ -331,6 +353,40 @@ for freshID = {'TC-TR01-a', 'TC-TR11-a', 'TC-TR14-a'}
 end
 assert(isempty(findobj('Number',figNum)));
 
+%% TEST case: rows TR19 to TR24, by name (rulings RL77, RL79, RL84, RL86)
+figNum = 20011;
+fprintf(1,'Figure %.0f: TEST case: rows TR19 to TR24, by name\n', figNum);
+byID = @(id) cases(strcmp({cases.ID}, id));
+editAndAnswerFiles = {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'};
+% (TR19: the same flips saved on changed covers: the flips file keeps its
+% bytes, the rested-on record is there, one journal line, step 2 done
+% again; refused while gate 1 is not passed)
+sameFlips = byID('TC-TR19-a');
+assert(~sameFlips.Expected.FlagRefused && strcmp(sameFlips.Action, 'flipsAgain') && strcmp(sameFlips.ExpectedBefore.Steps{2}, 'outOfDate') ...
+    && strcmp(sameFlips.ExpectedBefore.Gates{1}, 'passed') && strcmp(sameFlips.Expected.Steps{2}, 'done'));
+assert(any(strcmp(sameFlips.Expected.FilesKeep, 'Flips')) && isequal(sameFlips.Expected.FilesChange, {'Journal'}) ...
+    && any(strcmp(sameFlips.Expected.FilesExist, 'RestedOn')) && sameFlips.Expected.JournalLines == 1);
+assert(byID('TC-TR19-b').Expected.FlagRefused && strcmp(byID('TC-TR19-b').ExpectedBefore.Gates{1}, 'stale'));
+% (TR20 to TR23: a repeat that changes nothing is not refused, keeps every
+% edit and answer file and the state; TR21 to TR23 keep the journal too)
+for repeatID = {'TC-TR20-a', 'TC-TR21-a', 'TC-TR22-a', 'TC-TR23-a'}
+    repeatCase = byID(repeatID{1});
+    assert(~repeatCase.Expected.FlagRefused && isempty(repeatCase.Expected.FilesChange) && isempty(setdiff([editAndAnswerFiles, {'BuildRecord'}], repeatCase.Expected.FilesKeep)) ...
+        && isempty(setdiff(fileKeys, repeatCase.Expected.LibraryKeep)), '%s', repeatID{1});
+    assert(isequal(repeatCase.Expected.Gates, repeatCase.ExpectedBefore.Gates) && isequal(repeatCase.Expected.Steps, repeatCase.ExpectedBefore.Steps), '%s: the state changes', repeatID{1});
+end
+assert(isnan(byID('TC-TR20-a').Expected.JournalLines));
+% (TR24: the mesh as it was, the build record written, one journal line,
+% step 3 done and gate 3 implied)
+sameMesh = byID('TC-TR24-a');
+assert(~sameMesh.Expected.FlagRefused && any(strcmp(sameMesh.Expected.FilesKeep, 'Mesh')) && any(strcmp(sameMesh.Expected.FilesChange, 'BuildRecord')) ...
+    && sameMesh.Expected.JournalLines == 1 && strcmp(sameMesh.ExpectedBefore.Steps{3}, 'outOfDate') && strcmp(sameMesh.Expected.Steps{3}, 'done') ...
+    && strcmp(sameMesh.Expected.Gates{3}, 'implied') && isequal(sameMesh.Expected.Gates(1:2), sameMesh.ExpectedBefore.Gates(1:2)));
+% (none of the six rows can be pressed in today's windows)
+newRowCases = cases(ismember({cases.Row}, {'TR19', 'TR20', 'TR21', 'TR22', 'TR23', 'TR24'}));
+assert(numel(newRowCases) == 7 && ~any([newRowCases.FlagPressable]));
+assert(isempty(findobj('Number',figNum)));
+
 %% TEST case: every token is one the header lists
 figNum = 20005;
 fprintf(1,'Figure %.0f: TEST case: tokens\n', figNum);
@@ -338,7 +394,8 @@ pressTokens = ['^(open|gate[12](Yes|No)|flips:\d+:\d+|flipsHalf|flipsNone|paint:
     'build|lampsToggle|approve|commit|discard|reopen|reopenSetAside|tryStep:[1-7]|damage:garbage:(Labels|Flips|Lamps|Mesh|Answers|Stage1)|' ...
     'damage:remove:(Stage1|Parameters|RawMesh)|damage:emptyFilter|damage:lampRename|damage:answerNoFingerprint|' ...
     'damage:flipsNoMatch|damage:unknownGate|damage:missingVariable:(Flips|Labels|Answers)|damage:wrongFields:Flips|putBack)$'];
-newOnlyTokens = '^(writeLibrary:[A-Za-z]+|saveLabels:emptyFilter|outsideEdit:[A-Za-z]+|repair:ON\d\d|damage:libraryChanged|damage:partBuilt|damage:scriptNoFlips|noMeshVehicle|import|lampsRewire|reviewAnswer|damage:noStartRecord)$';
+newOnlyTokens = ['^(writeLibrary:[A-Za-z]+|saveLabels:emptyFilter|outsideEdit:[A-Za-z]+|repair:ON\d\d|damage:libraryChanged|damage:partBuilt|damage:scriptNoFlips|noMeshVehicle|import|lampsRewire|reviewAnswer|damage:noStartRecord|' ...
+    'flipsAgain|flipsReorder|buildSame|buildSameMesh|gate[12]YesAgain|reviewAnswerAgain|approveAgain)$'];
 for ithCase = 1:numel(cases)
     tokens = [cases(ithCase).Start, {cases(ithCase).Action}];
     flagPress = ~cellfun(@isempty, regexp(tokens, pressTokens, 'once'));
@@ -405,7 +462,7 @@ for ithRow = 1:numel(rows)
 end
 fprintf(1, 'Rows with no pressable case (%d): %s\n', numel(rowsNotPressable), strjoin(rowsNotPressable, ', '));
 % (the rows with nothing to press in today's windows)
-assert(isequal(sort(rowsNotPressable), sort({'FT04', 'FT06', 'ON02', 'ON08', 'ON09', 'ON10', 'ON11', 'TR13', 'TR17', 'TR18'})));
+assert(isequal(sort(rowsNotPressable), sort({'FT04', 'FT06', 'ON02', 'ON08', 'ON09', 'ON10', 'ON11', 'TR13', 'TR17', 'TR18', 'TR19', 'TR20', 'TR21', 'TR22', 'TR23', 'TR24'})));
 assert(isempty(findobj('Number',figNum)));
 
 %% TEST case: the same list twice

@@ -19,6 +19,11 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_processReport
 %   % * First write (drafted with Claude)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processReport
+%   % * Case 20008 (drafted with Claude; provisional, open question
+%   %   % Q180): a stage-1 mesh made before its inputs changed is one
+%   %   % line under the notices, and changes nothing else in the report
 
 % TO-DO:
 %
@@ -376,6 +381,37 @@ fprintf(1, 'A full report of the Fit, repeated in the same session: %.1f s (the 
 % (the options that hand folders to gather are taken; a library given: the report still stands)
 libraryText = fcn_CarMesh3D_processReport(demoFolder, LibraryFolder=secondFolder, Depth='quick');
 assert(contains(libraryText, 'Library') && startsWith(libraryText, 'No state is worked out'));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: a stage-1 mesh made before its inputs changed is one line under the notices (provisional, Q180)
+figNum = 20008;
+fprintf(1,'Figure %.0f: TEST case: the stage-1 mesh made from other flips (two reports, about 40 s)\n', figNum);
+% (the second copy gets its stage-1 cache back, and a record that says
+% the cache was made from the folder's inputs as they are now: no line)
+stageLineStart = '    the stage-1 mesh was made before these inputs changed: ';
+movefile(fullfile(asideFolder, 'stage1_mesh.mat'), cacheFile);
+secondNow = fcn_CarMesh3D_recordFingerprints(secondFolder);
+matching = struct('Flips', secondNow.Flips, 'RawMesh', secondNow.RawMesh, 'Script', secondNow.Script, 'Parameters', secondNow.Parameters);
+[~, restedInfo] = fcn_CarMesh3D_recordRestedOn(secondFolder, 'stage1', Fingerprints=matching);
+assert(restedInfo.FlagWritten, 'The stage-1 record was not written: %s', restedInfo.Refused);
+matchingLines = strsplit(fcn_CarMesh3D_processReport(secondFolder), newline, 'CollapseDelimiters', false);
+assert(~any(startsWith(matchingLines, stageLineStart)));
+% (the record says other flips and another script: the line is there, in
+% the notices' part, after the health check's own lines, and names both)
+wrong = matching;
+wrong.Flips = repmat('0', 1, 64);
+wrong.Script = repmat('0', 1, 64);
+[~, restedInfo] = fcn_CarMesh3D_recordRestedOn(secondFolder, 'stage1', Fingerprints=wrong);
+assert(restedInfo.FlagWritten, 'The stage-1 record was not written: %s', restedInfo.Refused);
+otherLines = strsplit(fcn_CarMesh3D_processReport(secondFolder), newline, 'CollapseDelimiters', false);
+otherNotices = fcn_INTERNAL_healthBlock(otherLines);
+assert(nnz(startsWith(otherLines, stageLineStart)) == 1 && startsWith(otherNotices{end}, stageLineStart));
+assert(strcmp(otherNotices{end}, [stageLineStart 'Flips, Script. Gates 1 and 2 are judged on it as it is; ' ...
+    'a build that runs writes the record of what it was made from again.']));
+% (it is no notice of the health check, and nothing else in the report
+% changed: the state does not read it)
+assert(nnz(startsWith(otherNotices, '    notice ')) == nnz(startsWith(fcn_INTERNAL_healthBlock(matchingLines), '    notice ')));
+assert(isequal(otherLines(~startsWith(otherLines, stageLineStart)), matchingLines), 'The stage-1 line changed more of the report than itself.');
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests

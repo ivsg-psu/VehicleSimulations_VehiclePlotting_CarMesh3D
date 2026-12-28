@@ -20,6 +20,17 @@
 %   %   % Review.QuestionFingerprints: its shape in every gathering; no
 %   %   % entry at depth 'quick' and for a damaged folder; at depth 'full'
 %   %   % layer 2's fingerprints, or none known on a stand-in mesh
+%   % * Ruling RL87, for decision D027 (drafted with Claude): gate 2's
+%   %   % fingerprint is of the assessment's fingerprint and the covers';
+%   %   % it follows a change of the covers alone (case 20016); it is not
+%   %   % given when the covers are not known (case 20017)
+%   % * Ruling RL89 (drafted with Claude): the flips file's fingerprint
+%   %   % is its third part; the same flips in another order move it
+%   %   % though they turn the same faces, and the same flips saved again
+%   %   % do not (case 20017)
+%   % * The fact Stage1Cache (drafted with Claude; provisional, open
+%   %   % question Q180): its shape, and a stage-1 cache made from other
+%   %   % flips is used and named (case 20017)
 
 % TO-DO:
 %
@@ -176,10 +187,23 @@ assert(factsFull.LabelFingerprintsKnown && isequal(factsFull.LabelFingerprints, 
 assert(all([factsFull.Gate.Ran]) && all(cellfun(@isempty, {factsFull.Gate.Problem})));
 assert(all(cellfun(@(text) numel(text) == 64, {factsFull.Gate.Fingerprint})) && ~any(cellfun(@isempty, {factsFull.Gate.CheckText})));
 % (gate 2 as today's assessment gives it when handed the folder: the same
-% mesh, the stage-1 mesh with the saved flips)
+% mesh, the stage-1 mesh with the saved flips. Its FINGERPRINT is not the
+% assessment's alone: it is one fingerprint of the assessment's and of the
+% covers', in that order, since gate 2's answer rests on both: ruling
+% RL87, decision D027. So an answer saved by today's windows, with the
+% assessment's fingerprint, does not match it.)
 todayTwo = fcn_CarMesh3D_assess_faceDirections(demoFolder, Mode='check', FigNum=-1);
-assert(strcmp(factsFull.Gate(2).Fingerprint, todayTwo.Fingerprint) && factsFull.Gate(2).Pass == todayTwo.Pass ...
-    && strcmp(factsFull.Gate(2).CheckText, todayTwo.CheckText));
+assert(factsFull.Gate(2).Pass == todayTwo.Pass && strcmp(factsFull.Gate(2).CheckText, todayTwo.CheckText));
+% (and of the flips file's own fingerprint, third: ruling RL89)
+assert(strcmp(factsFull.Gate(2).Fingerprint, fcn_CarMesh3D_fingerprint(todayTwo.Fingerprint, factsFull.LabelFingerprints.Covers, factsFull.Fingerprints.Flips)));
+assert(~isempty(factsFull.Fingerprints.Flips) && ~strcmp(factsFull.Gate(2).Fingerprint, fcn_CarMesh3D_fingerprint(todayTwo.Fingerprint, factsFull.LabelFingerprints.Covers)));
+assert(~strcmp(factsFull.Gate(2).Fingerprint, todayTwo.Fingerprint) && ~any(strcmp(factsFull.NotKnown(:, 1), 'Gate(2).Fingerprint')));
+% (the stage-1 form was asked for, so whether the cache was made from what
+% the folder holds now is known; which it is depends on the vehicle's
+% folder: printed, not asserted. Provisional, Q180.)
+assert(factsFull.Stage1Cache.FlagKnown && factsFull.Stage1Cache.FlagInputsDiffer == ~isempty(factsFull.Stage1Cache.InputsThatDiffer));
+fprintf(1, 'The stage-1 cache was made from other inputs than the folder holds now: %d (%s)\n', factsFull.Stage1Cache.FlagInputsDiffer, ...
+    strjoin(factsFull.Stage1Cache.InputsThatDiffer, ', '));
 % (gate 1 is given the labeled mesh; today's assessment loads its own,
 % chosen by file times, so the two may differ: said, not asserted)
 todayOne = fcn_CarMesh3D_assess_lampsAndGlass(demoFolder, Mode='check', FigNum=-1);
@@ -476,6 +500,7 @@ assert(isequaln(fcn_INTERNAL_quickPart(facts), fcn_INTERNAL_quickPart(factsFull)
 depthDiffers = diffOf(facts, factsFull);
 assert(all(strcmp(depthDiffers, 'Depth') | strcmp(depthDiffers, 'NotKnown') | strcmp(depthDiffers, 'LabelFingerprintsKnown') ...
     | strcmp(depthDiffers, 'FaceFlips.NumMissing') | startsWith(depthDiffers, 'Files.MeshForms.') | startsWith(depthDiffers, 'LabelFingerprints.') ...
+    | startsWith(depthDiffers, 'Stage1Cache.') ...
     | startsWith(depthDiffers, 'Gate(') | startsWith(depthDiffers, 'Lamps.') | startsWith(depthDiffers, 'Review.')), 'differs: %s', strjoin(depthDiffers, ', '));
 assert(facts.Review.FlagSkipped && isnan(facts.Review.NumReviewAnswered) && ~facts.Review.FlagAnswersMatchKnown && isempty(facts.Review.MeshForm));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
@@ -547,8 +572,16 @@ checkMesh = fcn_CarMesh3D_applyFaceFlips(fcn_CarMesh3D_meshForm(demoFolder, 'sta
 numInNow = nnz(sidesInfo.Rule(:) == 1 & outwardSign(:) < 0);
 assert(factsNoGlass.Gate(2).Ran && startsWith(factsNoGlass.Gate(2).CheckText, sprintf('%d faces point in', numInNow)), ...
     'gate 2 says "%s"; worked out apart: %d faces point in', factsNoGlass.Gate(2).CheckText, numInNow);
-% (the shape did not change: the check's fingerprint, the memo's key, is the same)
-assert(strcmp(factsNoGlass.Gate(2).Fingerprint, factsFull.Gate(2).Fingerprint));
+% (the shape did not change: the assessment's fingerprint, the memo's key,
+% is the same as before, todayTwo's. Gate 2's fingerprint is of that and
+% of the covers as they are now, ruling RL87; and since glass is a cover,
+% taking the glass away changed the covers, so gate 2's fingerprint is
+% another than before: a gate 2 answer saved before would be out of date,
+% as row TR02 says)
+assert(factsNoGlass.LabelFingerprintsKnown && ~strcmp(factsNoGlass.LabelFingerprints.Covers, factsFull.LabelFingerprints.Covers));
+assert(strcmp(factsNoGlass.Gate(2).Fingerprint, fcn_CarMesh3D_fingerprint(todayTwo.Fingerprint, factsNoGlass.LabelFingerprints.Covers, factsNoGlass.Fingerprints.Flips)));
+assert(strcmp(factsNoGlass.Fingerprints.Flips, factsFull.Fingerprints.Flips));   % (the flips did not change: only the covers moved it)
+assert(~strcmp(factsNoGlass.Gate(2).Fingerprint, factsFull.Gate(2).Fingerprint));
 fprintf(1, 'Gate 2 with the glass labels: "%s"; without them: "%s" (the same shape: a memo keyed by the shape would have given the first for both)\n', ...
     factsFull.Gate(2).CheckText, factsNoGlass.Gate(2).CheckText);
 % (the cache saved again with the values it had: the facts as they were)
@@ -995,6 +1028,56 @@ fprintf(1, 'A third demo copy, and one full call (a few seconds)...\n');
 brokenFiles = fcn_CarMesh3D_makeDemoCopy(vehicleID, DemoFolder=fullfile(testRoot, 'broken'), FigNum=-1);
 brokenFolder = brokenFiles.Folder;
 assert(startsWith(lower(brokenFolder), canonicalRoot) && ~strcmpi(brokenFolder, realFolder));
+% (first, on that copy while it is whole: a record that says the stage-1
+% cache was made from other flips. The cache is used all the same, both
+% checks run, and the facts say which input differs. Provisional, Q180.)
+fprintf(1, 'Two more full calls on it (about 30 seconds)...\n');
+brokenNow = fcn_CarMesh3D_recordFingerprints(brokenFolder);
+[~, restedInfo] = fcn_CarMesh3D_recordRestedOn(brokenFolder, 'stage1', Fingerprints=struct('Flips', repmat('0', 1, 64), ...
+    'RawMesh', brokenNow.RawMesh, 'Script', brokenNow.Script, 'Parameters', brokenNow.Parameters));
+assert(restedInfo.FlagWritten, 'The stage-1 record was not written: %s', restedInfo.Refused);
+factsOtherFlips = fcn_CarMesh3D_processGather(brokenFolder, Depth='full');
+fcn_INTERNAL_checkShape(factsOtherFlips);
+assert(factsOtherFlips.Stage1Cache.FlagKnown && factsOtherFlips.Stage1Cache.FlagInputsDiffer && isequal(factsOtherFlips.Stage1Cache.InputsThatDiffer, {'Flips'}));
+assert(strcmp(factsOtherFlips.Files.MeshForms.Stage1.Base, 'stage1') && ~factsOtherFlips.Files.MeshForms.Stage1.FlagFallback ...
+    && strcmp(factsOtherFlips.Files.MeshForms.Labeled.Base, 'stage1') && ~factsOtherFlips.Files.MeshForms.Labeled.FlagFallback);
+assert(all([factsOtherFlips.Gate.Ran]) && factsOtherFlips.LabelFingerprintsKnown && ~isnan(factsOtherFlips.FaceFlips.NumMissing));
+assert(~any(strcmp(factsOtherFlips.NotKnown(:, 1), 'Stage1Cache.FlagKnown')));
+% (ruling RL89: the same flips saved in the other order turn the same
+% faces, so the assessment's fingerprint is the same; the flips file's own
+% fingerprint is another, and so is gate 2's, which is of the assessment's,
+% the covers' and the flips file's. A flip taken away on a cache that
+% already holds it turns no face either: only the file's fingerprint
+% shows such a change.)
+fprintf(1, 'The same flips in the other order, and one more full call (about 20 seconds)...\n');
+assessBefore = fcn_CarMesh3D_assess_faceDirections(brokenFolder, Mode='fingerprint', FigNum=-1);
+brokenFlips = fcn_CarMesh3D_recordFaceFlips(brokenFolder);
+assert(size(brokenFlips.Points, 1) >= 2, 'This case needs a vehicle with two face flips or more.');
+[~, flipsWrite] = fcn_CarMesh3D_recordFaceFlips(brokenFolder, Flips=struct('Points', flipud(brokenFlips.Points), ...
+    'Normals', flipud(brokenFlips.Normals), 'NumFaces', brokenFlips.NumFaces), Who='TEST');
+assert(flipsWrite.FlagWritten, 'The flips were not written: %s', flipsWrite.Refused);
+assessAfter = fcn_CarMesh3D_assess_faceDirections(brokenFolder, Mode='fingerprint', FigNum=-1);
+factsReordered = fcn_CarMesh3D_processGather(brokenFolder, Depth='full');
+assert(strcmp(assessAfter.Fingerprint, assessBefore.Fingerprint), 'The same flips in another order turned other faces.');
+assert(~strcmp(factsReordered.Fingerprints.Flips, factsOtherFlips.Fingerprints.Flips) && strcmp(factsReordered.LabelFingerprints.Covers, factsOtherFlips.LabelFingerprints.Covers));
+assert(factsReordered.Gate(2).Ran && ~strcmp(factsReordered.Gate(2).Fingerprint, factsOtherFlips.Gate(2).Fingerprint));
+assert(strcmp(factsReordered.Gate(2).Fingerprint, fcn_CarMesh3D_fingerprint(assessAfter.Fingerprint, factsReordered.LabelFingerprints.Covers, factsReordered.Fingerprints.Flips)));
+% (and the same flips saved once more write no file: nothing moves)
+[~, flipsWrite] = fcn_CarMesh3D_recordFaceFlips(brokenFolder, Flips=struct('Points', flipud(brokenFlips.Points), ...
+    'Normals', flipud(brokenFlips.Normals), 'NumFaces', brokenFlips.NumFaces), Who='SOMEONE ELSE');
+flipsAgain = fcn_CarMesh3D_recordFingerprints(brokenFolder);
+assert(~flipsWrite.FlagWritten && strcmp(flipsAgain.Flips, factsReordered.Fingerprints.Flips));
+% (then the label edits alone cannot be read: gate 2's check still runs,
+% on the stage-1 mesh with the flips, but the covers are not known, so
+% gate 2's fingerprint, which is of both, is not given: ruling RL87)
+fileID = fopen(fullfile(brokenFolder, damagedNames{1}), 'w');
+fwrite(fileID, uint8([0 1 2 255 254 77 13 10 5]));
+fclose(fileID);
+factsNoCovers = fcn_CarMesh3D_processGather(brokenFolder, Depth='full');
+fcn_INTERNAL_checkShape(factsNoCovers);
+assert(~factsNoCovers.LabelFingerprintsKnown && ~factsNoCovers.Gate(1).Ran);
+assert(factsNoCovers.Gate(2).Ran && isempty(factsNoCovers.Gate(2).Fingerprint) && ~isempty(factsNoCovers.Gate(2).CheckText));
+assert(any(strcmp(factsNoCovers.NotKnown(:, 1), 'Gate(2).Fingerprint')));
 for ithName = 1:2
     fileID = fopen(fullfile(brokenFolder, damagedNames{ithName}), 'w');
     fwrite(fileID, uint8([0 1 2 255 254 77 13 10 5]));
@@ -1111,7 +1194,7 @@ fileNames = {'Script', 'Parameters', 'RawMesh', 'LabelEdits', 'FaceFlips', 'Lamp
 watchedNames = {'Labels', 'Flips', 'Script', 'Parameters', 'RawMesh', 'Mesh'};
 
 assert(isstruct(facts) && isscalar(facts));
-topFields = {'Kind', 'KindFrom', 'ID', 'Folder', 'SetAsideTime', 'Depth', 'FlagSteady', 'Files', 'Fingerprints', 'FingerprintsUnreadable', ...
+topFields = {'Kind', 'KindFrom', 'ID', 'Folder', 'SetAsideTime', 'Depth', 'FlagSteady', 'Files', 'Stage1Cache', 'Fingerprints', 'FingerprintsUnreadable', ...
     'FlagFingerprintsKnown', 'BuildRecord', 'BuildRecordExists', 'FlagBuildRecordKnown', ...
     'ScriptReplaysFlips', 'ScriptFromBodyStyle', 'FlagScriptFactsKnown', 'Script', 'RawMeshNote', 'RawMeshExpectedKnown', 'LabelEdits', ...
     'LabelFingerprintsKnown', 'LabelFingerprints', 'FaceFlips', 'RestedOn', 'Answers', 'Gate', 'Lamps', 'Review', ...
@@ -1156,6 +1239,14 @@ for name = {'Raw', 'Stage1', 'Built', 'Labeled', 'Display'}
     assert(isFlag(oneForm.FlagAsked) && isFlag(oneForm.FlagMesh) && isText(oneForm.Base) && isFlag(oneForm.FlagFallback) && isText(oneForm.Reason) ...
         && isText(oneForm.BuildRecord), name{1});
 end
+% (whether the stage-1 cache was made from what the folder holds now:
+% known only when the 'stage1' form was asked for; inputs are named
+% exactly when they differ. Provisional, Q180.)
+assert(isequal(fieldnames(facts.Stage1Cache)', {'FlagKnown', 'FlagInputsDiffer', 'InputsThatDiffer'}));
+assert(isFlag(facts.Stage1Cache.FlagKnown) && isFlag(facts.Stage1Cache.FlagInputsDiffer) && isNames(facts.Stage1Cache.InputsThatDiffer));
+assert(facts.Stage1Cache.FlagInputsDiffer == ~isempty(facts.Stage1Cache.InputsThatDiffer) && (facts.Stage1Cache.FlagKnown || ~facts.Stage1Cache.FlagInputsDiffer));
+assert(all(ismember(facts.Stage1Cache.InputsThatDiffer, {'Flips', 'RawMesh', 'Script', 'Parameters'})));
+assert(~facts.Stage1Cache.FlagKnown || facts.Files.MeshForms.Stage1.FlagAsked);
 
 assert(isequal(fieldnames(facts.Fingerprints)', watchedNames) && all(cellfun(@(name) isText(facts.Fingerprints.(name)), watchedNames)));
 assert(isRecord(facts.BuildRecord));
@@ -1196,6 +1287,12 @@ for ithGate = 1:2
     assert(nnz([gate.Ran, gate.FlagSkipped, ~isempty(gate.Problem)]) <= 1);
     assert(gate.Ran || (~gate.Pass && isempty(gate.CheckText) && isempty(gate.Fingerprint)));
 end
+% (gate 1's check gives its fingerprint whenever it ran. Gate 2's is of
+% its check and of the covers, ruling RL87: given exactly when the check
+% ran and the covers' fingerprint is known)
+assert(~facts.Gate(1).Ran || numel(facts.Gate(1).Fingerprint) == 64);
+assert((numel(facts.Gate(2).Fingerprint) == 64) == (facts.Gate(2).Ran && facts.LabelFingerprintsKnown && ~any(strcmp(facts.FingerprintsUnreadable, 'Flips'))) ...
+    && any(numel(facts.Gate(2).Fingerprint) == [0 64]));
 
 assert(isequal(fieldnames(facts.Lamps)', {'FlagCountsKnown', 'NumLampFaces', 'NumWithoutKind', 'FlagEveryLampHasKind', 'CountsMeshForm', ...
     'FlagUnitsKnown', 'UnitsFromLabels', 'UnitsInFile'}));
@@ -1284,6 +1381,8 @@ assert(facts.Flags.meshExists == (facts.Files.Exists.Mesh && facts.Files.Readabl
 assert(iscellstr(facts.NotKnown) && size(facts.NotKnown, 2) == 2); %#ok<ISCLSTR>
 assert(~any(cellfun(@isempty, facts.NotKnown(:))) && numel(unique(facts.NotKnown(:, 1))) == size(facts.NotKnown, 1));
 knownList = { ...
+    'Stage1Cache.FlagKnown',                facts.Stage1Cache.FlagKnown; ...
+    'Gate(2).Fingerprint',                  ~(facts.Gate(2).Ran && isempty(facts.Gate(2).Fingerprint)); ...
     'FlagFingerprintsKnown',                facts.FlagFingerprintsKnown; ...
     'FlagBuildRecordKnown',                 facts.FlagBuildRecordKnown; ...
     'FlagScriptFactsKnown',                 facts.FlagScriptFactsKnown; ...
@@ -1328,7 +1427,7 @@ function facts = fcn_INTERNAL_quickPart(facts)
 facts.Depth = '';
 facts.NotKnown = {};
 facts.Files = rmfield(facts.Files, 'MeshForms');
-facts = rmfield(facts, {'LabelFingerprintsKnown', 'LabelFingerprints', 'Lamps'});
+facts = rmfield(facts, {'LabelFingerprintsKnown', 'LabelFingerprints', 'Lamps', 'Stage1Cache'});
 facts.FaceFlips = rmfield(facts.FaceFlips, 'NumMissing');
 facts.Gate = rmfield(facts.Gate, {'Ran', 'Pass', 'CheckText', 'Fingerprint', 'FlagSkipped', 'Problem', 'Note'});
 facts.Review = rmfield(facts.Review, {'NumReviewAnswered', 'FlagAnswersMatch', 'FlagAnswersMatchKnown', 'NotKnownChecks', 'MeshForm', 'FlagSkipped', ...

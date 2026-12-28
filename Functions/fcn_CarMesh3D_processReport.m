@@ -54,7 +54,20 @@ function reportText = fcn_CarMesh3D_processReport(folderOrState, options)
 %      notices, one line says which files the health check could NOT
 %      compare with the journal and why (and one line when the folder
 %      has no journal, or one that cannot be read), so that "none" is
-%      never read as "all is well".
+%      never read as "all is well". Last in this part, given a folder:
+%      one line when gather's facts say the stage-1 mesh was made from
+%      other inputs than the folder holds now (facts.Stage1Cache): the
+%      stage-1 mesh was made before the named inputs changed; gates 1
+%      and 2 are judged on it as it is; a build that runs writes the
+%      record of what it was made from again. (Not "the next build makes
+%      it again": a build that changes nothing, row TR20, and a build
+%      refused because its inputs changed while it ran, write no record,
+%      and the line then stays.)
+%      Like a notice, it is not part of the state and changes nothing in
+%      it; it is no notice of the health check and has no code and no
+%      repair. (Provisional: the lead's default A for open question
+%      Q180, until Sean answers.) A report given a state cannot print it:
+%      a state does not hold that fact.
 %   4. "The ladder": step 0 (the import), then steps 1 to 7, each
 %      followed by its gate (gates 1 to 6): the state word; for a step
 %      "open on the ladder" or "not open on the ladder" (decide's
@@ -185,6 +198,13 @@ function reportText = fcn_CarMesh3D_processReport(folderOrState, options)
 %   %   % fcn_CarMesh3D_processAllowed, for each step's actions, each
 %   %   % gate's answering and each repair (RL50); facts that are not
 %   %   % steady are gathered once more, then the file view only (RL46)
+%   % * One line in the notices' part when the stage-1 mesh was made
+%   %   % before some of its inputs changed (facts.Stage1Cache), and that
+%   %   % fact in the file view (drafted with Claude; provisional, the
+%   %   % lead's default A for open question Q180)
+%   % * That line's ending says what is true on every path: a build that
+%   %   % runs writes the record again (drafted with Claude; the
+%   %   % reviewer's finding DF3)
 
 % TO-DO:
 %
@@ -195,6 +215,10 @@ function reportText = fcn_CarMesh3D_processReport(folderOrState, options)
 %   %   % of (see WHAT THE REPORT CANNOT SHOW)
 %   % * The wording is for Sean to read when the main window shows the
 %   %   % same block (P5)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processReport
+%   % * The stage-1 line is provisional until Sean answers open question
+%   %   % Q180
 
 arguments
     folderOrState
@@ -312,7 +336,8 @@ else
                 noticeLines = {'    not looked for: nothing inside a set-aside copy is read'};
             else
                 [notices, healthInfo] = fcn_CarMesh3D_processHealth(folder, FigNum=-1);
-                noticeLines = [fcn_INTERNAL_itemLines(notices, 'notice', state, tables, notices), fcn_INTERNAL_healthLines(healthInfo)];
+                noticeLines = [fcn_INTERNAL_itemLines(notices, 'notice', state, tables, notices), fcn_INTERNAL_healthLines(healthInfo), ...
+                    fcn_INTERNAL_stage1Lines(facts)];
             end
             reportLines = fcn_INTERNAL_stateLines(state, tables, firstLine, noticeLines, flagEvidence);
             if flagEvidence
@@ -693,6 +718,22 @@ if iscellstr(notComparable) && size(notComparable, 2) == 2 && ~isempty(notCompar
 end
 end % Ends fcn_INTERNAL_healthLines
 
+%% fcn_INTERNAL_stage1Lines
+function stage1Lines = fcn_INTERNAL_stage1Lines(facts)
+% One plain line for the notices' part when gather's facts say that the
+% stage-1 mesh was made from other inputs than the folder holds now
+% (facts.Stage1Cache; provisional, the lead's default A for open question
+% Q180). Nothing is judged here and nothing in the state changes: the
+% fact is printed, with which inputs. No line when the fact is false,
+% not known, or not in the facts.
+stage1Lines = {};
+stage1Cache = fcn_INTERNAL_get(facts, 'Stage1Cache', []);
+if isequal(fcn_INTERNAL_get(stage1Cache, 'FlagKnown', false), true) && isequal(fcn_INTERNAL_get(stage1Cache, 'FlagInputsDiffer', false), true)
+    stage1Lines = {sprintf(['    the stage-1 mesh was made before these inputs changed: %s. Gates 1 and 2 are judged on it as it is; ' ...
+        'a build that runs writes the record of what it was made from again.'],fcn_INTERNAL_valueText(fcn_INTERNAL_get(stage1Cache, 'InputsThatDiffer', {})))};
+end
+end % Ends fcn_INTERNAL_stage1Lines
+
 %% fcn_INTERNAL_fileViewLines
 function viewLines = fcn_INTERNAL_fileViewLines(facts)
 % The file view: what gather read of the folder with no judgement on it.
@@ -703,7 +744,7 @@ function viewLines = fcn_INTERNAL_fileViewLines(facts)
 % EDIT HERE: the groups of facts shown after the files and the
 % fingerprints, in order (each is printed whole, as it is)
 headNames = {'ID', 'Folder', 'Kind', 'KindFrom', 'SetAsideTime', 'Depth'};
-recordNames = {'BuildRecord', 'RestedOn', 'LabelEdits', 'FaceFlips', 'AnswerKeys', 'Gate', 'Review', 'Commit', 'Library', 'WorkingCopy'};
+recordNames = {'BuildRecord', 'RestedOn', 'Stage1Cache', 'LabelEdits', 'FaceFlips', 'AnswerKeys', 'Gate', 'Review', 'Commit', 'Library', 'WorkingCopy'};
 % End of EDIT HERE
 
 viewLines = {};

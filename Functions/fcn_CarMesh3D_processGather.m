@@ -96,6 +96,60 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 % check takes its full time, about 10 to 15 seconds, at EVERY full
 % gather, not only the first. Gate(2).Note says so in the facts.
 %
+% GATE 2'S FINGERPRINT IS OF THREE THINGS (rulings RL87 and RL89, which
+% carry out decision D027: gate 2's answer rests on the flips AND the
+% covers; the tables' Gates(2).RestsOn, rows TR02 and TR07).
+% Gate(2).Fingerprint is ONE fingerprint, made by fcn_CarMesh3D_fingerprint
+% from, in this order:
+%   1. the fingerprint the assessment gives
+%      (fcn_CarMesh3D_assess_faceDirections: which corners each face of
+%      the stage-1 mesh has, with the saved flips applied),
+%   2. the covers' fingerprint, LabelFingerprints.Covers, and
+%   3. the flips file's own fingerprint, Fingerprints.Flips, as
+%      fcn_CarMesh3D_recordFingerprints gives it (of the flips' Points,
+%      Normals and NumFaces; '' when there is no flips file).
+% So a change of the flips OR of the covers gives another fingerprint, and
+% an answer saved with the old one no longer matches. Why the third (RL89):
+% the faces alone do not show every change of the flips. The stage-1 cache
+% of the last build already holds the flips of then, and applying flips
+% only turns a face towards its saved direction, never back: a flip TAKEN
+% AWAY turns no face of that cache, the assessment's fingerprint stays,
+% and gate 2 would stay passed until a build made the cache again and
+% moved it there. It is the fingerprint fcn_CarMesh3D_actionAnswerGate
+% saves an answer with, and the one fcn_CarMesh3D_processDecide compares
+% with Gate(2).AnswerFingerprint.
+% When the covers' fingerprint is not known (LabelFingerprintsKnown is
+% false), or the flips file is there and could not be fingerprinted (it is
+% in FingerprintsUnreadable), while the check ran, Gate(2).Fingerprint is
+% '' and NotKnown has the row 'Gate(2).Fingerprint': a part of a
+% fingerprint is never given. Pass and CheckText are still the check's.
+% WHAT THIS COSTS, said plainly:
+%   - ANY save of the flips that changes the flips file's fingerprint
+%     makes a gate 2 answer out of date, also one that only puts the same
+%     flips in another order and so turns the same faces. A save of the
+%     SAME flips does not: layer 1 writes no file then, and who saved and
+%     when are not in the fingerprint.
+%   - The assessment function is not changed (today's windows use it), so
+%     the two no longer agree. A gate 2 answer saved by today's windows
+%     carries the assessment's fingerprint alone: in the new process it
+%     reads as out of date and must be asked again. A gate 2 answer saved
+%     by the action carries the fingerprint of all three: today's windows
+%     read it as out of date.
+% Gate 1's fingerprint is the assessment's,
+% as before. The review's questions (Review.QuestionFingerprints) are not
+% touched: 'faceDirections' is not one of them, and no row of the answers
+% file is used both as gate 2's answer and as a review answer.
+%
+% THE STAGE-1 CACHE MADE FROM OTHER INPUTS IS A FACT, NOT A STOP
+% (provisional: the lead's default A for open question Q180, until Sean
+% answers). fcn_CarMesh3D_meshForm uses a stage-1 cache also when its
+% record (checks\stage1RestedOn_<ID>.mat) says it was made from other
+% flips, raw mesh, script or parameters than the folder holds now, and
+% says so. That is carried here in facts.Stage1Cache: FlagInputsDiffer and
+% InputsThatDiffer. It is NOT part of the state: classify and decide do
+% not read it, gates 1 and 2 are judged on that stage-1 mesh as it is, and
+% fcn_CarMesh3D_processReport prints one notice line for the person.
+%
 % THE TWO DEPTHS (the design file's section 6.7, ruling RL16):
 %   'quick' (default) loads no mesh. It gives the files, the fingerprints,
 %       the records, the script's facts, the counts of the edits and
@@ -104,7 +158,8 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %       a mesh is left at its empty value with its twin false: the two
 %       gates' checks, the label fingerprints, the flips that match no
 %       face, the lamp units and counts, the review's checks, and what
-%       fcn_CarMesh3D_meshForm says of the meshes. It serves a view of the
+%       fcn_CarMesh3D_meshForm says of the meshes (Files.MeshForms and
+%       Stage1Cache). It serves a view of the
 %       files only: decide and classify refuse facts of depth 'quick'.
 %   'full' also loads the meshes and runs the checks (about 15 seconds on
 %       a 20,000-face vehicle: see the memo above).
@@ -265,6 +320,17 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %                said: 'labelsSame', 'labelsChanged' or 'none'; '' for
 %                the other forms). This is the real test of a mesh: a
 %                mesh file can be Readable above and give no mesh here.
+%        Stage1Cache: was the stage-1 cache made from what the folder
+%            holds now? (provisional, Q180; see above). A structure:
+%            FlagKnown: T/F: fcn_CarMesh3D_meshForm was asked for the
+%                'stage1' form and answered (false at depth 'quick')
+%            FlagInputsDiffer: T/F: the cache was used, its record
+%                (checks\stage1RestedOn_<ID>.mat) can be read, and an
+%                input of it is not as the record has it. False with no
+%                cache, with no record, and when all four match.
+%            InputsThatDiffer: names: which of Flips, RawMesh, Script and
+%                Parameters differ; 1 x 0 when FlagInputsDiffer is false
+%            Not part of the state: classify and decide do not read it.
 %        Fingerprints: as fcn_CarMesh3D_recordFingerprints returns:
 %            Labels, Flips, Script, Parameters, RawMesh, Mesh (text; ''
 %            for a file that is missing OR could not be read).
@@ -336,7 +402,12 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %            Key: 'lampsAndGlass', 'faceDirections'
 %            Ran: T/F: the automatic check ran on the mesh it is about
 %            Pass (T/F), CheckText, Fingerprint (text): what it gave
-%                (false, '', '' when it did not run)
+%                (false, '', '' when it did not run). For gate 2 the
+%                Fingerprint is of the check's fingerprint, the covers'
+%                AND the flips file's (rulings RL87, RL89; see above): ''
+%                also when the check ran and the covers' or the flips'
+%                fingerprint is not known, with the row
+%                'Gate(2).Fingerprint' in NotKnown
 %            Answer: the saved answer ('', 'Yes', 'No'), with
 %            AnswerFingerprint, Who, When (text) as saved with it. The
 %                answer is given as saved, whatever its fingerprint:
@@ -508,7 +579,9 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %            'LabelEdits.FlagKnown', 'Flags.libraryUnchangedKnown';
 %            'FaceFlips.NumMissing' and 'Review.NumReviewAnswered' for
 %            the two counts that are NaN with no twin; 'FlagSteady' when
-%            it is false; 'Files.MeshForms' at depth 'quick') and why.
+%            it is false; 'Files.MeshForms' at depth 'quick';
+%            'Gate(2).Fingerprint' when gate 2's check ran and its
+%            fingerprint could not be made, RL87) and why.
 %
 %      seconds: a structure with the time spent on each group of facts:
 %      Files, Fingerprints, Records, Library, Commit, MeshForms,
@@ -527,7 +600,7 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %      fcn_CarMesh3D_meshReviewFingerprints, fcn_CarMesh3D_reviewChecks,
 %      fcn_CarMesh3D_applyFaceFlips, fcn_CarMesh3D_lampFunctions,
 %      fcn_CarMesh3D_assess_lampsAndGlass,
-%      fcn_CarMesh3D_assess_faceDirections
+%      fcn_CarMesh3D_assess_faceDirections, fcn_CarMesh3D_fingerprint
 %
 % EXAMPLES:
 %
@@ -571,6 +644,24 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %   %   % Review.QuestionFingerprints, the fingerprint an answer to each
 %   %   % review question would rest on now, or "not known" with the
 %   %   % reason. Nothing that classify or decide reads is changed
+%   % * Ruling RL87, for decision D027 (drafted with Claude): gate 2's
+%   %   % fingerprint is one fingerprint of the assessment's fingerprint
+%   %   % and the covers' fingerprint, so a cover change makes a gate 2
+%   %   % answer out of date (row TR02); not known when the covers are
+%   %   % not. The assessment function is not changed, so a gate 2 answer
+%   %   % saved by today's windows must be asked again here, and one saved
+%   %   % by the action reads out of date in today's windows
+%   % * Ruling RL89 (drafted with Claude): the flips file's own
+%   %   % fingerprint is the third part of gate 2's fingerprint. A flip
+%   %   % taken away turns no face of a stage-1 cache that already holds
+%   %   % it, so the faces alone left gate 2 passed (against row TR07).
+%   %   % The cost: a save that only reorders the same flips also makes a
+%   %   % gate 2 answer out of date
+%   % * The new fact Stage1Cache (drafted with Claude; provisional, the
+%   %   % lead's default A for open question Q180): whether the stage-1
+%   %   % cache was made from other inputs than the folder holds now, and
+%   %   % which, as fcn_CarMesh3D_meshForm reports it. Not part of the
+%   %   % state
 
 % TO-DO:
 %
@@ -581,6 +672,12 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %   % * Where a vehicle's raw mesh is expected (CG28, RL39)
 %   % * The clear of fcn_CarMesh3D_assess_faceDirections goes when that
 %   %   % function's memo is keyed by all it reads (W034, plan step P5)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processGather
+%   % * Gate 2's fingerprint is made here, apart from the assessment's
+%   %   % (RL87): one home for it once today's windows are switched over
+%   %   % (plan step P5)
+%   % * Stage1Cache is provisional until Sean answers open question Q180
 
 arguments
     folder
@@ -1017,7 +1114,7 @@ else
         facts.Gate(1).FlagSkipped = true;
         facts.Gate(2).FlagSkipped = true;
         facts.Review.FlagSkipped = true;
-        for name = {'Files.MeshForms', 'LabelFingerprintsKnown', 'FaceFlips.NumMissing', 'Gate(1).Ran', 'Gate(2).Ran', ...
+        for name = {'Files.MeshForms', 'Stage1Cache.FlagKnown', 'LabelFingerprintsKnown', 'FaceFlips.NumMissing', 'Gate(1).Ran', 'Gate(2).Ran', ...
                 'Lamps.FlagCountsKnown', 'Lamps.FlagUnitsKnown', 'Review.NumReviewAnswered', 'Review.FlagAnswersMatchKnown'}
             facts.NotKnown = fcn_INTERNAL_note(facts.NotKnown, name{1}, quickReason);
         end
@@ -1038,6 +1135,14 @@ else
                 asked.FlagFallback = logical(formSource.FlagFallback);
                 asked.Reason = formSource.Reason;
                 asked.BuildRecord = char(formSource.BuildRecord);
+                if strcmp(formField, 'Stage1')
+                    % (was the stage-1 cache made from what the folder
+                    % holds now? Carried as layer 2 reports it; not part
+                    % of the state. Provisional, Q180.)
+                    facts.Stage1Cache.FlagKnown = true;
+                    facts.Stage1Cache.FlagInputsDiffer = logical(formSource.FlagStage1Stale);
+                    facts.Stage1Cache.InputsThatDiffer = reshape(cellstr(formSource.Stage1StaleInputs), 1, []);
+                end
             catch formError
                 % (the two errors fcn_CarMesh3D_meshForm still stops
                 % with: here they are a fact, not a stop)
@@ -1051,6 +1156,10 @@ else
         labeledMesh = meshes.Labeled;
         displayMesh = meshes.Display;
         clear meshes
+        if ~facts.Stage1Cache.FlagKnown
+            facts.NotKnown = fcn_INTERNAL_note(facts.NotKnown, 'Stage1Cache.FlagKnown', strtrim(['the stage-1 form could not be asked for. ' ...
+                facts.Files.MeshForms.Stage1.Reason]));
+        end
         seconds.MeshForms = toc(groupTimer);
 
         % Is each mesh the one its facts are about? A mesh that fell back
@@ -1133,6 +1242,30 @@ else
                 % is frozen until plan step P5.
                 clear fcn_CarMesh3D_assess_faceDirections
                 facts.Gate(2) = fcn_INTERNAL_runCheck(facts.Gate(2), @fcn_CarMesh3D_assess_faceDirections, flippedMesh, vehicleID);
+                % RL87 and RL89, for D027: gate 2's answer rests on the
+                % flips AND the covers, and the assessment's fingerprint
+                % is of the faces alone. So the fingerprint given here is
+                % one fingerprint of three things, in this order: the
+                % assessment's, the covers', and the flips file's own
+                % ('' when there is no flips file). The flips file's is
+                % needed because the faces alone do not show every change
+                % of the flips: on a stage-1 cache that already holds an
+                % old flip, taking that flip away turns no face back.
+                % With the covers or the flips' fingerprint not known it
+                % cannot be made, and a part of it is not given in its
+                % place.
+                flagFlipsFingerprintKnown = ~any(strcmp(facts.FingerprintsUnreadable, 'Flips'));
+                if facts.Gate(2).Ran && facts.LabelFingerprintsKnown && flagFlipsFingerprintKnown
+                    facts.Gate(2).Fingerprint = fcn_CarMesh3D_fingerprint(facts.Gate(2).Fingerprint, facts.LabelFingerprints.Covers, facts.Fingerprints.Flips);
+                elseif facts.Gate(2).Ran && ~facts.LabelFingerprintsKnown
+                    facts.Gate(2).Fingerprint = '';
+                    facts.NotKnown = fcn_INTERNAL_note(facts.NotKnown, 'Gate(2).Fingerprint', ['gate 2''s check ran, but its fingerprint is of the check, ' ...
+                        'of the covers and of the flips (D027, RL87, RL89), and the covers'' fingerprint is not known (LabelFingerprintsKnown)']);
+                elseif facts.Gate(2).Ran
+                    facts.Gate(2).Fingerprint = '';
+                    facts.NotKnown = fcn_INTERNAL_note(facts.NotKnown, 'Gate(2).Fingerprint', ['gate 2''s check ran, but its fingerprint is of the check, ' ...
+                        'of the covers and of the flips (D027, RL87, RL89), and the flips file is there and could not be fingerprinted']);
+                end
             end
         else
             facts.Gate(2).Problem = stage1WhyNot;
@@ -1448,6 +1581,8 @@ facts.Depth = depth;
 facts.FlagSteady = false;
 facts.Files = struct('Exists', allFalse, 'Readable', allFalse, 'Checked', allEmptyText, ...
     'MeshForms', struct('Raw', oneForm, 'Stage1', oneForm, 'Built', oneForm, 'Labeled', oneForm, 'Display', oneForm));
+% (was the stage-1 cache made from what the folder holds now? Provisional, Q180)
+facts.Stage1Cache = struct('FlagKnown', false, 'FlagInputsDiffer', false, 'InputsThatDiffer', {cell(1, 0)});
 facts.Fingerprints = watchedEmptyText;
 facts.FingerprintsUnreadable = cell(1, 0);
 facts.FlagFingerprintsKnown = false;
@@ -1510,6 +1645,8 @@ function notKnown = fcn_INTERNAL_sweep(facts, reason)
 flagNames = fieldnames(facts.Flags);
 flagNames = flagNames(endsWith(flagNames, 'Known'))';
 knownList = { ...
+    'Stage1Cache.FlagKnown',                facts.Stage1Cache.FlagKnown; ...
+    'Gate(2).Fingerprint',                  ~(facts.Gate(2).Ran && isempty(facts.Gate(2).Fingerprint)); ...
     'FlagFingerprintsKnown',                facts.FlagFingerprintsKnown; ...
     'FlagBuildRecordKnown',                 facts.FlagBuildRecordKnown; ...
     'FlagScriptFactsKnown',                 facts.FlagScriptFactsKnown; ...

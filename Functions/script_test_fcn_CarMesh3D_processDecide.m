@@ -20,6 +20,8 @@
 %   % * Ruling RL66 (drafted with Claude): the build's inputs are the
 %   %   % tables' Steps.BuildInputs; Steps.Files no longer decides them;
 %   %   % tables with no BuildInputs are refused
+%   % * The made-up facts gain Stage1Cache, as gather's now have it
+%   %   % (drafted with Claude; provisional, open question Q180)
 
 % TO-DO:
 %
@@ -1084,6 +1086,8 @@ for ithForm = 1:numel(formNames)
     facts.Files.MeshForms.(formNames{ithForm}).BuildRecord = '';
 end
 facts.Files.MeshForms.Display.BuildRecord = 'labelsSame';
+% (the stage-1 cache was made from what the folder holds now; not part of the state. Provisional, Q180)
+facts.Stage1Cache = struct('FlagKnown', true, 'FlagInputsDiffer', false, 'InputsThatDiffer', {cell(1, 0)});
 facts.Fingerprints = struct('Labels', 'L1', 'Flips', 'F1', 'Script', 'S1', 'Parameters', 'P1', 'RawMesh', 'R1', 'Mesh', 'M1');
 facts.FingerprintsUnreadable = cell(1, 0);
 facts.FlagFingerprintsKnown = true;

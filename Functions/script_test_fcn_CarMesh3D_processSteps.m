@@ -42,6 +42,8 @@
 %   %   % ON01's repair refused by the small reading (RL67)
 %   % * Version 2026-12-28d (drafted with Claude): row TR24 (ruling
 %   %   % RL86) in every typed-out list; FT02 mirrors it
+%   % * The case catalogue now has cases for rows TR19 to TR24: the list
+%   %   % of rows not yet in it is empty again (drafted with Claude)
 
 % TO-DO:
 %
@@ -385,8 +387,9 @@ assert(isequal({transitions.Table}, [repmat({'transition'}, 1, 24), repmat({'for
 % (version d): the catalogue has rows TR18 and ON11 and no ON07. Since
 % version 2026-12-28b the first holds TR19 (ruling RL77), until the
 % catalogue has cases for it; since version 2026-12-28c also TR20 to
-% TR23, the repeats that change nothing (ruling RL79).)
-rowsNotYetInCatalogue = {'TR19', 'TR20', 'TR21', 'TR22', 'TR23', 'TR24'};     % here, and not in the catalogue
+% TR23, the repeats that change nothing (ruling RL79). Empty again once
+% the catalogue had cases for TR19 to TR24.)
+rowsNotYetInCatalogue = cell(1, 0);     % here, and not in the catalogue
 rowsOnlyInCatalogue = cell(1, 0);     % in the catalogue, and not here
 [~, catalogueRows] = fcn_CarMesh3D_processCases(FigNum=-1);
 catalogueIDs = {catalogueRows.ID};

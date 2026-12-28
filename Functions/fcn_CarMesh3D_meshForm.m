@@ -8,9 +8,9 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 % This is layer 2 ("mesh products") of the process design
 % (Documents/Documentation_CarMesh3D_processStructure.md, sections 5 and
 % 11.9). It opens no window, reads no preference and writes no file. It
-% reads the label edits, the face flips, the fingerprints and the record
-% of the last build through layer 1 (the fcn_CarMesh3D_record...
-% functions).
+% reads the label edits, the face flips, the fingerprints, the record of
+% the last build and the record of what the stage-1 cache was made from
+% through layer 1 (the fcn_CarMesh3D_record... functions).
 %
 % File times and memory: this function reads no file time and keeps
 % nothing in memory. Layer 1's fingerprint function
@@ -69,6 +69,29 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 % is switched over to this function (design file, section 11.9, open
 % point CG20). The test script holds a case for exactly this state.
 %
+% A STALE STAGE-1 CACHE IS USED, AND REPORTED (ruling RL69; report-only is
+% PROVISIONAL, the lead's default A for open question Q180, until Sean
+% answers). After a build, the build action records what the cache was
+% made from (checks\stage1RestedOn_<ID>.mat, fcn_CarMesh3D_recordRestedOn,
+% kind 'stage1'): the fingerprints of the face flips, the raw mesh, the
+% script and the parameters. Where the cache is used ('stage1', 'labeled',
+% and 'display' when it starts from 'labeled'), the record is compared
+% with those four fingerprints as they are now:
+%   - no record that can be read (no file, or a file that is not a good
+%     record): nothing is reported;
+%   - all four equal: nothing is reported;
+%   - any differs, is not in the record, or cannot be worked out now (its
+%     file is there and cannot be read): source.FlagStage1Stale is true
+%     and source.Stage1StaleInputs names which of Flips, RawMesh, Script
+%     and Parameters differ.
+% In every one of these the cache is USED AS IT IS: the mesh, and every
+% other field of source (Base, FlagFallback, Reason, ...), are what they
+% would be with no record at all. Why it is not set aside: only a build
+% makes the stage-1 cache again, and a build needs gates 1 and 2, which
+% are judged on the stage-1 mesh. Setting the cache aside after the flips
+% changed left gates 1 and 2 with no state and nothing but discard
+% allowed. The caller is told instead, and decides what to say.
+%
 % WHEN A MESH, EDITS OR FLIPS FILE IS MISSING OR CANNOT BE READ, this
 % function does not stop with an error. The result is the best that can
 % be made, and source says what happened:
@@ -117,6 +140,9 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 %      starting mesh (fcn_CarMesh3D_paintLabels, its kept edits); that
 %      mesh is neither 'stage1' nor 'labeled'. Its starting mesh, before
 %      any edit, is 'stage1'.
+%  10. A stale stage-1 cache (above) is used here as
+%      fcn_CarMesh3D_faceDirectionsMesh and the label painter use it; only
+%      here is the caller told (source.FlagStage1Stale).
 %
 % FORMAT:
 %
@@ -170,12 +196,19 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 %               edits applied), NumFacesTurned (by
 %               fcn_CarMesh3D_orientFaces) and NumFlipsTurned (by
 %               fcn_CarMesh3D_applyFaceFlips)
+%           FlagStage1Stale: true when the stage-1 cache was used and its
+%               record says it was made from other inputs than the folder
+%               holds now (see above; provisional, Q180). False when the
+%               cache was not used, and when there is no record to compare
+%           Stage1StaleInputs: the names of the inputs that differ, a
+%               1 x N cell array of text out of Flips, RawMesh, Script and
+%               Parameters; 1 x 0 when FlagStage1Stale is false
 %
 % DEPENDENCIES:
 %
 %      fcn_CarMesh3D_recordFingerprints, fcn_CarMesh3D_recordLabelEdits,
 %      fcn_CarMesh3D_recordFaceFlips, fcn_CarMesh3D_recordBuildInputs,
-%      fcn_CarMesh3D_editLabels, fcn_CarMesh3D_findLampCovers,
+%      fcn_CarMesh3D_recordRestedOn, fcn_CarMesh3D_editLabels, fcn_CarMesh3D_findLampCovers,
 %      fcn_CarMesh3D_orientFaces, fcn_CarMesh3D_applyFaceFlips,
 %      fcn_CarMesh3D_lampFunctions, fcn_CarMesh3D_fingerprint
 %
@@ -206,6 +239,18 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 %   %   % also when it starts from the built mesh; the header says where
 %   %   % the function differs from today's loaders, that the no-record
 %   %   % rule is a stopgap, and whose the file times and the memo are
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_meshForm
+%   % * A stage-1 cache whose rested-on record no longer matches the
+%   %   % folder is treated as a missing one (ruling RL69; drafted with
+%   %   % Claude)
+%   % * Changed to report-only (drafted with Claude; provisional, the
+%   %   % lead's default A for open question Q180): a stale stage-1 cache
+%   %   % is used as it is, as before RL69's reading side, and the new
+%   %   % outputs source.FlagStage1Stale and source.Stage1StaleInputs say
+%   %   % so. Treated as missing, it left gates 1 and 2 with no state after
+%   %   % any change of the flips, and nothing but discard allowed
 
 % TO-DO:
 %
@@ -217,9 +262,10 @@ function [vehicleMesh, source] = fcn_CarMesh3D_meshForm(folder, form, options)
 %   % * The rule for 'display' in a folder with no record of a build is a
 %   %   % stopgap: to be settled before any caller is switched over
 %   %   % (design file, section 11.9, open point CG20)
-%   % * Nothing says whether the stage-1 cache is still the one the built
-%   %   % mesh was made from: the cache holds no fingerprint of its inputs
-%   %   % that this function can compare
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_meshForm
+%   % * A stale stage-1 cache is used and reported: provisional until
+%   %   % Sean answers open question Q180
 
 arguments
     folder
@@ -314,7 +360,8 @@ noFiles = struct('RawMesh', '', 'Stage1', '', 'Mesh', '', 'LabelEdits', '', 'Fac
 source = struct('Form', form, 'Base', '', 'Files', noFiles, 'Fingerprints', noFiles, 'FlagFallback', false, ...
     'Reason', '', 'BuildRecord', '', ...
     'Applied', struct('FlagLabelEdits', false, 'FlagLampCovers', false, 'FlagOrientFaces', false, 'FlagFaceFlips', false, ...
-    'FlagLampFunctions', false, 'NumEdits', 0, 'NumFacesTurned', 0, 'NumFlipsTurned', 0));
+    'FlagLampFunctions', false, 'NumEdits', 0, 'NumFacesTurned', 0, 'NumFlipsTurned', 0), ...
+    'FlagStage1Stale', false, 'Stage1StaleInputs', {cell(1, 0)});
 vehicleMesh = [];
 
 switch form
@@ -331,7 +378,7 @@ switch form
         [vehicleMesh, source] = fcn_INTERNAL_builtMesh(places, source, vehicleID);
 
     case 'stage1'
-        [vehicleMesh, source] = fcn_INTERNAL_stage1Mesh(places, source, vehicleID);
+        [vehicleMesh, source] = fcn_INTERNAL_stage1Mesh(folder, places, source, vehicleID);
 
     case 'labeled'
         [vehicleMesh, source] = fcn_INTERNAL_labeledMesh(folder, places, source, vehicleID);
@@ -480,9 +527,11 @@ end
 end % Ends fcn_INTERNAL_builtMesh
 
 %% fcn_INTERNAL_stage1Mesh
-function [stage1Mesh, source] = fcn_INTERNAL_stage1Mesh(places, source, vehicleID)
+function [stage1Mesh, source] = fcn_INTERNAL_stage1Mesh(folder, places, source, vehicleID)
 % The stage-1 mesh; when its cache is missing or cannot be read, the built
-% mesh stands in, and source says so (FlagFallback, Reason)
+% mesh stands in, and source says so (FlagFallback, Reason). A cache that
+% is stale is used all the same, and source says so (FlagStage1Stale,
+% Stage1StaleInputs): report-only, provisional, Q180.
 [stage1Mesh, problem] = fcn_INTERNAL_loadMesh(places.Stage1, 'cacheOutputs');
 if isempty(problem)
     source.Base = 'stage1';
@@ -490,12 +539,38 @@ if isempty(problem)
     % (kept for source.Fingerprints: the fingerprint of the mesh as read,
     % before anything is done to it)
     source.Fingerprints.Stage1 = fcn_CarMesh3D_fingerprint({'vehicleMesh', getByteStreamFromArray(stage1Mesh)});
+    % (was the cache made from what the folder holds now? Only reported.)
+    source.Stage1StaleInputs = fcn_INTERNAL_staleInputs(folder);
+    source.FlagStage1Stale = ~isempty(source.Stage1StaleInputs);
     return;
 end
 source.FlagFallback = true;
 source.Reason = fcn_INTERNAL_addReason(source.Reason, sprintf('The stage-1 cache (cache\\stage1_mesh.mat) %s: the built mesh stands in for it.', problem));
 [stage1Mesh, source] = fcn_INTERNAL_builtMesh(places, source, vehicleID);
 end % Ends fcn_INTERNAL_stage1Mesh
+
+%% fcn_INTERNAL_staleInputs
+function differed = fcn_INTERNAL_staleInputs(folder)
+% Which of the things the stage-1 cache was made from are not as its
+% record has them (ruling RL69): a 1 x N cell of names, {} when all four
+% match and when there is no record that can be read
+differed = cell(1, 0);
+record = fcn_CarMesh3D_recordRestedOn(folder, 'stage1', FigNum=-1);
+if isempty(record)
+    return;
+end
+[fingerprintsNow, info] = fcn_CarMesh3D_recordFingerprints(folder, FigNum=-1);
+names = {'Flips', 'RawMesh', 'Script', 'Parameters'};
+for ith_name = 1:numel(names)
+    name = names{ith_name};
+    % (a file that is there and cannot be read has no fingerprint of now:
+    % it cannot be shown to match)
+    if any(strcmp(info.Unreadable, name)) || ~isfield(record.Fingerprints, name) ...
+            || ~strcmp(record.Fingerprints.(name), fingerprintsNow.(name))
+        differed{end+1} = name; %#ok<AGROW>
+    end
+end
+end % Ends fcn_INTERNAL_staleInputs
 
 %% fcn_INTERNAL_labeledMesh
 function [labeledMesh, source] = fcn_INTERNAL_labeledMesh(folder, places, source, vehicleID)
@@ -504,7 +579,7 @@ function [labeledMesh, source] = fcn_INTERNAL_labeledMesh(folder, places, source
 % script. When the built mesh stands in for the stage-1 mesh, it is
 % returned as it is (as fcn_CarMesh3D_meshWithLabelEdits does): it holds
 % the edits of its own build.
-[labeledMesh, source] = fcn_INTERNAL_stage1Mesh(places, source, vehicleID);
+[labeledMesh, source] = fcn_INTERNAL_stage1Mesh(folder, places, source, vehicleID);
 if isempty(labeledMesh)
     return;
 end

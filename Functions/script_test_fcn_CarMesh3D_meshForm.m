@@ -27,6 +27,14 @@
 %   %   % compared in place of findobj; the memo claim is taken out (the
 %   %   % memo is layer 1's, tested there); the warning state is put back
 %   %   % by onCleanup
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_meshForm
+%   % * A case for a stale stage-1 cache (20013, ruling RL69; drafted with
+%   %   % Claude)
+%   % * Case 20013 now expects a stale cache to be used and reported
+%   %   % (drafted with Claude; provisional, the lead's default A for open
+%   %   % question Q180); the two new fields of source
 
 % TO-DO:
 %
@@ -86,7 +94,10 @@ fprintf(1,'Figure %.0f: %s\n',figNum, titleString);
 assert(isstruct(vehicleMesh) && isscalar(vehicleMesh));
 assert(size(vehicleMesh.Vertices, 2) == 3 && size(vehicleMesh.Faces, 2) == 3);
 assert(isstruct(source) && isscalar(source));
-assert(isequal(fieldnames(source)', {'Form', 'Base', 'Files', 'Fingerprints', 'FlagFallback', 'Reason', 'BuildRecord', 'Applied'}));
+assert(isequal(fieldnames(source)', {'Form', 'Base', 'Files', 'Fingerprints', 'FlagFallback', 'Reason', 'BuildRecord', 'Applied', ...
+    'FlagStage1Stale', 'Stage1StaleInputs'}));
+assert(islogical(source.FlagStage1Stale) && isscalar(source.FlagStage1Stale) && iscellstr(source.Stage1StaleInputs) ...
+    && isequal(size(source.Stage1StaleInputs, 1), 1) && source.FlagStage1Stale == ~isempty(source.Stage1StaleInputs)); %#ok<ISCLSTR>
 assert(isequal(fieldnames(source.Files), fieldnames(source.Fingerprints)));
 assert(islogical(source.FlagFallback) && isscalar(source.FlagFallback));
 
@@ -627,6 +638,103 @@ for ithForm = 1:numel(formNames)
     end
 end
 assert(isempty(fcn_INTERNAL_changedFiles(sampleBefore, fcn_INTERNAL_snapshot(sampleFiles.SourceFolder))), 'A file of the real sample vehicle changed.');
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);
+
+%% TEST case: a stale stage-1 cache is used, and reported (ruling RL69; report-only is provisional, Q180)
+figNum = 20013;
+fprintf(1,'Figure %.0f: TEST case: a stale stage-1 cache\n', figNum);
+% (two small folders with the same files: one with the cache and one
+% without it, which gives the missing-cache result: a stale cache must
+% NOT give that)
+shortScript = sprintf('script_CarMesh3D_vehicle_%s.m', vehicleID);
+shortParameters = sprintf('vehicleParameters_%s.mat', vehicleID);
+withoutCache = {shortRaw, shortMesh, shortEdits, shortFlips, shortScript, shortParameters};
+staleFolder = fcn_INTERNAL_smallFolder(testRoot, 'stale', vehicleID, demoFolder, [withoutCache, {shortStage1}]);
+missingFolder = fcn_INTERNAL_smallFolder(testRoot, 'staleMissing', vehicleID, demoFolder, withoutCache);
+assert(isfile(fullfile(staleFolder, shortScript)) && isfile(fullfile(staleFolder, shortParameters)));
+cacheForms = {'stage1', 'labeled', 'display'};
+% (a record of a build with other label edits, so that 'display' starts
+% from 'labeled' and so from the cache)
+buildInputs = fcn_CarMesh3D_recordFingerprints(staleFolder);
+buildInputs.Labels = repmat('0', 1, 64);
+fcn_CarMesh3D_recordBuildInputs(staleFolder, Inputs=buildInputs);
+fcn_CarMesh3D_recordBuildInputs(missingFolder, Inputs=buildInputs);
+
+% No record of what the cache was made from: the cache is used
+noRecordMeshes = struct();
+noRecordSources = struct();
+missingMeshes = struct();
+missingSources = struct();
+for ithForm = 1:numel(cacheForms)
+    thisForm = cacheForms{ithForm};
+    [noRecordMeshes.(thisForm), noRecordSources.(thisForm)] = fcn_CarMesh3D_meshForm(staleFolder, thisForm);
+    [missingMeshes.(thisForm), missingSources.(thisForm)] = fcn_CarMesh3D_meshForm(missingFolder, thisForm);
+    assert(strcmp(noRecordSources.(thisForm).Base, 'stage1') && ~noRecordSources.(thisForm).FlagFallback);
+    assert(strcmp(missingSources.(thisForm).Base, 'built') && missingSources.(thisForm).FlagFallback);
+    % (nothing to compare, or no cache used: nothing is reported)
+    assert(~noRecordSources.(thisForm).FlagStage1Stale && isequal(noRecordSources.(thisForm).Stage1StaleInputs, cell(1, 0)));
+    assert(~missingSources.(thisForm).FlagStage1Stale && isequal(missingSources.(thisForm).Stage1StaleInputs, cell(1, 0)));
+end
+
+% A record that matches: the same result as with no record
+fingerprintsNow = fcn_CarMesh3D_recordFingerprints(staleFolder);
+matching = struct('Flips', fingerprintsNow.Flips, 'RawMesh', fingerprintsNow.RawMesh, ...
+    'Script', fingerprintsNow.Script, 'Parameters', fingerprintsNow.Parameters);
+[~, restedInfo] = fcn_CarMesh3D_recordRestedOn(staleFolder, 'stage1', Fingerprints=matching);
+assert(restedInfo.FlagWritten);
+for ithForm = 1:numel(cacheForms)
+    thisForm = cacheForms{ithForm};
+    [thisMesh, thisSource] = fcn_CarMesh3D_meshForm(staleFolder, thisForm);
+    assert(isequaln(thisMesh, noRecordMeshes.(thisForm)) && isequaln(thisSource, noRecordSources.(thisForm)));
+end
+
+% One wrong fingerprint, each of the four in turn: the cache is USED, with
+% the same mesh and the same source as with no record, but for the two
+% fields that report it; the one that differed is named
+inputNames = {'Flips', 'RawMesh', 'Script', 'Parameters'};
+for ithName = 1:numel(inputNames)
+    wrong = matching;
+    wrong.(inputNames{ithName}) = repmat('0', 1, 64);
+    [~, restedInfo] = fcn_CarMesh3D_recordRestedOn(staleFolder, 'stage1', Fingerprints=wrong);
+    assert(restedInfo.FlagWritten);
+    for ithForm = 1:numel(cacheForms)
+        thisForm = cacheForms{ithForm};
+        [thisMesh, thisSource] = fcn_CarMesh3D_meshForm(staleFolder, thisForm);
+        assert(isequaln(thisMesh, noRecordMeshes.(thisForm)), 'Form %s, wrong %s: the stale cache was not used.', thisForm, inputNames{ithName});
+        assert(~isequaln(thisMesh, missingMeshes.(thisForm)) || isequaln(noRecordMeshes.(thisForm), missingMeshes.(thisForm)));
+        assert(thisSource.FlagStage1Stale && isequal(thisSource.Stage1StaleInputs, inputNames(ithName)), 'Form %s, wrong %s: reported %s.', ...
+            thisForm, inputNames{ithName}, strjoin(thisSource.Stage1StaleInputs, ', '));
+        % (everything else as with no record: the base, no fallback, no reason)
+        expectedSource = noRecordSources.(thisForm);
+        expectedSource.FlagStage1Stale = true;
+        expectedSource.Stage1StaleInputs = inputNames(ithName);
+        assert(isequaln(thisSource, expectedSource), 'Form %s, wrong %s: the source differs in more than the two fields.', thisForm, inputNames{ithName});
+        assert(strcmp(thisSource.Base, 'stage1') && ~thisSource.FlagFallback && ~isempty(thisSource.Files.Stage1));
+    end
+    fprintf(1, '  wrong %-10s used, and reported: %s\n', [inputNames{ithName} ':'], strjoin(thisSource.Stage1StaleInputs, ', '));
+end
+% (two wrong at once: both are named, in the order Flips, RawMesh, Script, Parameters)
+wrong = matching;
+wrong.Parameters = repmat('0', 1, 64);
+wrong.Flips = repmat('0', 1, 64);
+fcn_CarMesh3D_recordRestedOn(staleFolder, 'stage1', Fingerprints=wrong);
+[~, thisSource] = fcn_CarMesh3D_meshForm(staleFolder, 'stage1');
+assert(thisSource.FlagStage1Stale && isequal(thisSource.Stage1StaleInputs, {'Flips', 'Parameters'}));
+% (a form that does not use the cache reports nothing)
+[~, thisSource] = fcn_CarMesh3D_meshForm(staleFolder, 'built');
+assert(~thisSource.FlagStage1Stale && isempty(thisSource.Stage1StaleInputs));
+
+% A file there now that cannot be read (no byte in it) has no fingerprint:
+% it cannot be shown to match, even with '' in the record. The cache is
+% used all the same, and the file is named.
+unknown = matching;
+unknown.Script = '';
+fcn_CarMesh3D_recordRestedOn(staleFolder, 'stage1', Fingerprints=unknown);
+fileID = fopen(fullfile(staleFolder, shortScript), 'w');
+fclose(fileID);
+[thisMesh, thisSource] = fcn_CarMesh3D_meshForm(staleFolder, 'stage1');
+assert(~thisSource.FlagFallback && strcmp(thisSource.Base, 'stage1') && isequaln(thisMesh, noRecordMeshes.stage1));
+assert(thisSource.FlagStage1Stale && isequal(thisSource.Stage1StaleInputs, {'Script'}));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);
 
 %% Fast Mode Tests

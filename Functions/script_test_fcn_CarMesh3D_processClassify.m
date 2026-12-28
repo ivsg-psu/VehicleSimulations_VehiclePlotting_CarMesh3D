@@ -10,6 +10,10 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_processClassify
 %   % * First write (drafted with Claude)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processClassify
+%   % * The made-up facts gain Stage1Cache, as gather's now have it
+%   %   % (drafted with Claude; provisional, open question Q180)
 
 % TO-DO:
 %
@@ -697,6 +701,8 @@ for ithForm = 1:numel(formNames)
     facts.Files.MeshForms.(formNames{ithForm}).BuildRecord = '';
 end
 facts.Files.MeshForms.Display.BuildRecord = 'labelsSame';
+% (the stage-1 cache was made from what the folder holds now; not part of the state. Provisional, Q180)
+facts.Stage1Cache = struct('FlagKnown', true, 'FlagInputsDiffer', false, 'InputsThatDiffer', {cell(1, 0)});
 [facts.Gate.Note] = deal('');
 facts.FlagSteady = true;
 facts.FingerprintsUnreadable = cell(1, 0);

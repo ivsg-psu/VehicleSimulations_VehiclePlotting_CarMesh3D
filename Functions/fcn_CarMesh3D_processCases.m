@@ -239,6 +239,29 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %      'damage:noStartRecord'  the working copy's start record taken away
 %                              (a copy made before the record existed:
 %                              finding ON11, ruling RL24)
+%      'flipsAgain'            Turn Faces Outward's save with the flips as
+%                              they are saved, through the new action. It
+%                              is not 'flipsNone': after the covers
+%                              changed, the action writes the flips'
+%                              rested-on record (row TR19, ruling RL77),
+%                              which today's window does not have
+%      'flipsReorder'          the saved flips saved in another order: the
+%                              file changes, the same faces are turned
+%      'buildSame'             the build action run when no input changed
+%                              and the script gives the mesh it gave
+%                              before (row TR20)
+%      'buildSameMesh'         the build action run when an input changed
+%                              and the script gives the mesh it gave
+%                              before (row TR24, ruling RL86)
+%      'gate1YesAgain', 'gate2YesAgain'   the gate answered Yes again by
+%                              the same person, on the same fingerprint
+%                              (row TR21, ruling RL79)
+%      'reviewAnswerAgain'     the review answers that are saved, saved
+%                              again by the same person on the same
+%                              fingerprints (row TR22)
+%      'approveAgain'          the review approved again by the same
+%                              person, resting on the same answers (row
+%                              TR23)
 %
 % DEPENDENCIES:
 %
@@ -313,6 +336,18 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %   %   %   and steps, step 7 not done
 %   %   % - RL53: the new case TC-TR17-c, the import refused when the
 %   %   %   parameters file is missing
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processCases
+%   % * Plan step P4 (drafted with Claude): rows TR19 to TR24 of the
+%   %   % tables (rulings RL77, RL79, RL84, RL86), with the cases TC-TR19-a
+%   %   % and -b, TC-TR20-a, TC-TR21-a, TC-TR22-a, TC-TR23-a and TC-TR24-a,
+%   %   % and seven tokens for the new actions; none can be pressed today
+%   % * Ruling RL67: TC-TR13-i expects the repair of ON01 REFUSED (the
+%   %   % stage-1 cache cannot be made alone before plan step P7); it
+%   %   % expected the cache made
+%   % * A to-do note only (drafted with Claude; the reviewer's finding
+%   %   % DF4): the gate 2 answers pressed in today's windows read out of
+%   %   % date in gather and decide (rulings RL87, RL89). No case changed
 
 % TO-DO:
 %
@@ -325,6 +360,22 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %   % * fcn_CarMesh3D_processCasePress does not look at the parts
 %   %   % FilesExist and Notice, nor at a journal line of a copy that did
 %   %   % not exist before the action (TC-TR01-a, TC-TR14-a)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processCases
+%   % * At plan step P7, when the stage-1 cache can be made alone: put
+%   %   % TC-TR13-i back to "the cache is made again" (ruling RL23; its
+%   %   % expectation then is kept in the comment at the case)
+%   % * No function replays the cases that cannot be pressed through the
+%   %   % actions yet (the design file's section 11.2, "Later use")
+%   % * The catalogue's gate 2 answers (the tokens gate2Yes and
+%   %   % gate2YesAgain) are pressed in today's windows, which save them
+%   %   % with the assessment's fingerprint alone. Judged by
+%   %   % fcn_CarMesh3D_processGather and fcn_CarMesh3D_processDecide they
+%   %   % read out of date: there gate 2's fingerprint is also of the
+%   %   % covers and of the flips file (rulings RL87, RL89). A replay
+%   %   % through the actions must answer gate 2 through
+%   %   % fcn_CarMesh3D_actionAnswerGate (the reviewer's finding DF4;
+%   %   % noted with Claude)
 
 arguments
     options.FigNum = []   % Prints the coverage count if given; -1 prints nothing
@@ -374,7 +425,9 @@ end
 % EDIT HERE (1 of 3): the rows that need a case. Each is a row of the
 % design file's transitions table (6.9: TR, and the forbidden attempts
 % FT; TR17 is decision D037 with the lead's ruling RL1 of section 11.9,
-% TR18 its ruling RL27, neither yet in that table), of its repair table
+% TR18 its ruling RL27, TR19 its ruling RL77, TR20 to TR23 its rulings
+% RL79 and RL84, TR24 its ruling RL86, none yet in that table), of its
+% repair table
 % (6.8: ON; ON03 was withdrawn there, ON07 by ruling RL22; ON11 is
 % ruling RL24), or one of
 % the five kinds of error listed under that table, named ERR01 to ERR05
@@ -399,6 +452,12 @@ rowList = {
     'TR16', 'transition', 'save label edits that leave the covers the same'
     'TR17', 'transition', 'import the model (step 0): a new vehicle''s first mesh'
     'TR18', 'transition', 'save the review''s answers'
+    'TR19', 'transition', 'save face flips, the flips the same and the covers changed since the flips'' record'
+    'TR20', 'transition', 'build, nothing changed'
+    'TR21', 'transition', 'answer a gate, nothing changed'
+    'TR22', 'transition', 'save the review''s answers, nothing changed'
+    'TR23', 'transition', 'approve the review, nothing changed'
+    'TR24', 'transition', 'build, the mesh unchanged and the records brought up to date'
     'FT01', 'forbidden',  'answer a gate that is held'
     'FT02', 'forbidden',  'build while gate 2 is not passed'
     'FT03', 'forbidden',  'save flips while gate 1 is not passed'
@@ -732,13 +791,21 @@ caseList(end+1,:) = {'TC-TR13-h', 'the repair of a working copy with no start re
     'FilesExist', {'StartRecord'}), ...
     'TR13; ON11 and ruling RL24 (asks; writes the start record from the library as it is now); section 6.8, repair rules 1, 2 and 5', false};
 % (ON01, ruling RL23: the repair makes the stage-1 cache again. It needs
-% no gate, asks nothing, and changes a derived file and no state.)
-caseList(end+1,:) = {'TC-TR13-i', 'the repair of a missing stage-1 cache: the cache is made again', ...
+% no gate, asks nothing, and changes a derived file and no state. RULING
+% RL67: the cache cannot be made alone before plan step P7, so UNTIL THEN
+% THE REPAIR IS REFUSED, by the repair table's RefusedReason, and nothing
+% is written: the finding stays and the state is the one before. At P7
+% the case expects again what it expected until 2026-12-28: not refused;
+% the state bothGates; FilesKeep Labels, Flips, Lamps, Mesh, Answers,
+% BuildRecord; one journal line; FilesExist Stage1; and, in its Source,
+% theme TH3: the same inputs give the same cache, so the gates' answers
+% hold again.)
+caseList(end+1,:) = {'TC-TR13-i', 'the repair of a missing stage-1 cache: refused until the cache can be made alone (plan step P7)', ...
     [toGateTwo, {'damage:remove:Stage1'}], {cacheGone{1}, cacheGone{2}, 'offNominal', 'ON01'}, 'repair:ON01', ...
-    fcn_INTERNAL_expect(bothGates, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles, 'JournalLines', 1, ...
-    'FilesExist', {'Stage1'}), ...
-    ['TR13; ON01 and ruling RL23 (its own repair, rebuildStage1; needs no gate, asks nothing); rulings RL28 and CG26 (before: the covers are not known); ' ...
-    'section 6.8, repair rules 1 and 5; theme TH3 (the same inputs give the same cache: the gates'' answers hold again)'], false};
+    fcn_INTERNAL_expect({cacheGone{1}, cacheGone{2}, 'offNominal', 'ON01'}, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    ['TR13; ON01 and ruling RL67 (making the stage-1 cache alone is not built before plan step P7: the repair row stays and the repair is refused, ' ...
+    'with that reason); ruling RL23 (the repair is its own action, rebuildStage1: it stands, for P7); rulings RL28 and CG26 (the covers are not known, ' ...
+    'before and after)'], false};
 % (ON08: the whole working copy is set aside, untouched inside, and a new
 % one is made: nothing goes to versions\, and the new copy is "fresh")
 caseList(end+1,:) = {'TC-TR13-e', 'the repair of a library copy changed after the working copy was made: set aside, and a new copy', ...
@@ -786,6 +853,64 @@ caseList(end+1,:) = {'TC-TR15-a', 'closed and opened again: the changed working 
     {'gate1Yes', 'flips:1:10'}, flipsSaved, 'reopen', ...
     fcn_INTERNAL_expect(flipsSaved, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0, 'NumSetAside', 0), ...
     'TR15 (must change: nothing)', true};
+
+% --- TR19: the same flips saved again after the covers changed (ruling
+% RL77). After a label save that changes the covers and gate 1 answered
+% again, step 2 is out of date: the flips' rested-on record holds the old
+% covers. Saving the flips as they are writes only that record, with the
+% covers of now, and one journal line; the flips file keeps its bytes.
+% Step 2 is done again, so gate 2 is worked out (R4): its saved answer
+% rests on other fingerprints, stale. Nothing of it can be pressed today:
+% today's window has no rested-on record, and writes nothing for a save
+% with no face turned. (Before the action gate 2 is '' as in TC-TR13-a:
+% gate 1 is passed and step 2 is out of date.)
+caseList(end+1,:) = {'TC-TR19-a', 'Turn Faces Outward after the covers changed and gate 1 was answered again: the same flips saved', ...
+    {'gate1Yes', 'paintFix1:glass:500', 'gate1Yes'}, {{P,'',H,H,H,H}, {D,O,O,D,D,'',U}}, 'flipsAgain', ...
+    fcn_INTERNAL_expect(flipsSaved, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles, 'JournalLines', 1, ...
+    'FilesExist', {'RestedOn'}), ...
+    ['TR19 and ruling RL77 (only the flips'' rested-on record is written, with the covers of now, and one journal line; the flips, the labels and the answers keep ' ...
+    'their bytes); R8 (step 2 is done: the covers are those the record holds); R4 and R2 (gate 2 is worked out again: its saved answer is stale); R7'], false};
+caseList(end+1,:) = {'TC-TR19-b', 'Turn Faces Outward after the covers changed, gate 1 still stale: the same flips are not saved', ...
+    {'gate1Yes', 'paintFix1:glass:500'}, labelsFresh, 'flipsAgain', ...
+    fcn_INTERNAL_expect(labelsFresh, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR19 (allowed exactly when TR07 is: gate 1 passed); FT03 mirrors it (ruling RL77); R5', false};
+
+% --- TR20 to TR23: a repeat that changes nothing is not a refusal, and
+% writes nothing (rulings RL79, RL84). TR21, TR22 and TR23 promise that
+% nothing at all changes. TR20 promises the built mesh, the edit files,
+% the answers and the library; the vehicle's own script may add a line of
+% its own to the journal, so the journal is not fixed there (NaN), and
+% the build record is not written (it is kept).
+caseList(end+1,:) = {'TC-TR20-a', 'Build the mesh again with no input changed: the same mesh, and the action writes nothing', ...
+    [toBuild, {'build'}], built, 'buildSame', ...
+    fcn_INTERNAL_expect(built, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles), ...
+    ['TR20 and rulings RL79, RL84 (not a refusal; no build record, no rested-on record and no journal line of the action''s own; ' ...
+    'a line the vehicle''s script wrote is handed on as the script''s); D003'], false};
+caseList(end+1,:) = {'TC-TR21-a', 'gate 1 answered Yes a second time, by the same person on the same fingerprint: nothing is written', ...
+    {'gate1Yes'}, gateOneYes, 'gate1YesAgain', ...
+    fcn_INTERNAL_expect(gateOneYes, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR21 and ruling RL79 (a repeat that changes nothing is not a refusal: no file is written, no journal line, no state changes)', false};
+caseList(end+1,:) = {'TC-TR22-a', 'Review all gates: the answers that are saved, saved again on the same fingerprints: nothing is written', ...
+    [toGateTwo, {'reviewAnswer'}], bothGates, 'reviewAnswerAgain', ...
+    fcn_INTERNAL_expect(bothGates, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR22 and ruling RL79 (every answer given is the saved one, resting on the same fingerprints: nothing is written); allowed exactly when TR18 is', false};
+caseList(end+1,:) = {'TC-TR23-a', 'Review all gates: Approve a second time, resting on the same answers: nothing is written', ...
+    [toBuild, {'build', 'approve'}], approved, 'approveAgain', ...
+    fcn_INTERNAL_expect(approved, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR23 and ruling RL79 (the review is already approved, resting on the same fingerprints: nothing is written); allowed exactly when TR10 is', false};
+
+% --- TR24: a build that leaves the mesh as it was while an input changed
+% (ruling RL86): the same flips in another order turn the same faces, so
+% the script gives the mesh it gave before. The action writes the build
+% record (and the stage-1 cache's rested-on record) and one journal line;
+% the mesh keeps its fingerprint. Step 3 is done and gate 3 implied, as
+% after any build. Before this row, every later build was refused there.
+caseList(end+1,:) = {'TC-TR24-a', 'Build the mesh after the flips were saved in another order: the same mesh, and the build record brought up to date', ...
+    {'gate1Yes', 'flipsReorder', 'gate2Yes'}, flipsChecked, 'buildSameMesh', ...
+    fcn_INTERNAL_expect(built, 'FilesChange', {'BuildRecord'}, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'}, ...
+    'LibraryKeep', allFiles, 'JournalLines', 1, 'FilesExist', {'BuildRecord'}), ...
+    ['TR24 and ruling RL86 (the mesh''s fingerprint is what it was, and the build record does not hold the five inputs of now: the record is written, ' ...
+    'with one journal line); R3 (step 3 done: gate 3 implied); TR08''s GatesKeep (a build never moves gates 1 and 2: D027)'], false};
 
 % --- TR17: import the model, step 0 (decision D037; the lead's ruling
 % RL1). Nothing of it can be pressed today: no such step exists in
