@@ -1,4 +1,4 @@
-function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
+function [fingerprints, info] = fcn_CarMesh3D_recordFingerprints(folder, options)
 % fcn_CarMesh3D_recordFingerprints
 % One fingerprint for each file of a vehicle's folder that the process
 % watches: the five inputs of the build (the label edits, the face flips,
@@ -23,6 +23,18 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 % A file that is missing gives '' (empty text). A file that cannot be read
 % as its kind gives the fingerprint of its bytes, so a change still shows.
 %
+% A FILE THAT IS THERE AND CANNOT BE READ HAS NO FINGERPRINT (ruling RL38
+% of the design file): a file that cannot be opened, a file whose bytes
+% cannot all be read (the number of bytes read is compared with the
+% file's length: a file locked by another program opens and gives none),
+% and a file of no bytes at all. Each gives '' and is named in the second
+% output, info.Unreadable. It never stops this function with an error,
+% and it never gets the fingerprint of "no bytes". SO '' ALONE DOES NOT
+% MEAN "MISSING": a caller that must tell missing from unreadable reads
+% info.Exists and info.Readable. "Readable" here means only that the
+% file's bytes could be read: whether they are a good file of its kind is
+% fcn_CarMesh3D_recordFiles' question.
+%
 % Speed: every file is read and fingerprinted at every call, and nothing
 % is kept in memory between calls. So a change is always seen, also one
 % that leaves the file's size and time the same, and no file time is ever
@@ -34,7 +46,7 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 %
 % FORMAT:
 %
-%       fingerprints = fcn_CarMesh3D_recordFingerprints(folder, (FlagFresh=flagFresh), (FigNum=figNum))
+%       [fingerprints, info] = fcn_CarMesh3D_recordFingerprints(folder, (FlagFresh=flagFresh), (FigNum=figNum))
 %
 % INPUTS:
 %
@@ -55,13 +67,28 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 % OUTPUTS:
 %
 %      fingerprints: a structure with one field per file, each a 1 x 64
-%      char array, or '' when the file is missing:
+%      char array, or '' when the file is missing or cannot be read:
 %           Labels:     labelEdits_<ID>.mat
 %           Flips:      faceFlips_<ID>.mat
 %           Script:     script_CarMesh3D_vehicle_<ID>.m
 %           Parameters: vehicleParameters_<ID>.mat
 %           RawMesh:    rawMesh_<ID>.mat
 %           Mesh:       vehicleMesh_<ID>.mat (the built mesh)
+%
+%      info: a structure:
+%           Exists: a structure of true/false with the same six fields:
+%               the file is there
+%           Readable: a structure of true/false with the same six
+%               fields: the file is there and all its bytes were read
+%               (false for a missing file, a file that cannot be opened
+%               or read, and a file of no bytes)
+%           Unreadable: the fields whose file is there and not readable,
+%               a 1 x N cell array of field names in the order above
+%               (1 x 0 when there is none)
+%           Names: a structure with the same six fields: each file's
+%               name inside the folder (the one home of these names:
+%               fcn_CarMesh3D_recordFolderFingerprint takes them from
+%               here)
 %
 % DEPENDENCIES:
 %
@@ -90,6 +117,11 @@ function fingerprints = fcn_CarMesh3D_recordFingerprints(folder, options)
 %   % * The memo for files over 1 MB removed (drafted with Claude;
 %   %   % decision D019): every file is read at every call. FlagFresh is
 %   %   % still accepted and does nothing
+%   % * A file that is there and cannot be read has no fingerprint and
+%   %   % stops nothing (drafted with Claude; ruling RL38): new second
+%   %   % output info, with Exists, Readable, Unreadable and Names. Until
+%   %   % now a file that could not be opened stopped the function, and
+%   %   % one that opened and gave no bytes got the fingerprint of nothing
 
 % TO-DO:
 %
@@ -160,10 +192,21 @@ watchedFiles = { ...
 % End of EDIT HERE
 
 fingerprints = struct();
+flagsExist = struct();
+flagsReadable = struct();
+shortNames = struct();
+unreadable = cell(1, 0);
 for ith_file = 1:size(watchedFiles, 1)
-    fileName = fullfile(folder, sprintf(watchedFiles{ith_file, 2}, vehicleID));
-    fingerprints.(watchedFiles{ith_file, 1}) = fcn_INTERNAL_fileFingerprint(fileName, watchedFiles{ith_file, 3});
+    fieldName = watchedFiles{ith_file, 1};
+    shortName = sprintf(watchedFiles{ith_file, 2}, vehicleID);
+    [fingerprints.(fieldName), flagsExist.(fieldName), flagsReadable.(fieldName)] = ...
+        fcn_INTERNAL_fileFingerprint(fullfile(folder, shortName), watchedFiles{ith_file, 3});
+    shortNames.(fieldName) = shortName;
+    if flagsExist.(fieldName) && ~flagsReadable.(fieldName)
+        unreadable{end+1} = fieldName; %#ok<AGROW>
+    end
 end
+info = struct('Exists', flagsExist, 'Readable', flagsReadable, 'Unreadable', {unreadable}, 'Names', shortNames);
 
 %% Any debugging?
 % (nothing is plotted: FigNum is used only for fast mode)
@@ -202,14 +245,25 @@ end
 end % Ends fcn_INTERNAL_folderAndID
 
 %% fcn_INTERNAL_fileFingerprint
-function fingerprint = fcn_INTERNAL_fileFingerprint(fileName, kind)
-% The fingerprint of what one file holds ('' when it is missing). This is
-% fcn_CarMesh3D_main's function of the same name, with one change: nothing
-% is kept in memory, so the file is read at every call (decision D019).
+function [fingerprint, flagExists, flagReadable] = fcn_INTERNAL_fileFingerprint(fileName, kind)
+% The fingerprint of what one file holds ('' when it is missing, and when
+% it is there and cannot be read), whether the file is there, and whether
+% its bytes could be read. This is fcn_CarMesh3D_main's function of the
+% same name, with two changes: nothing is kept in memory, so the file is
+% read at every call (decision D019); and the file's bytes are read
+% first, so a file that cannot be opened or read, or that holds no byte,
+% has no fingerprint and stops nothing (ruling RL38).
 fingerprint = '';
-if ~isfile(fileName)
+flagReadable = false;
+flagExists = isfile(fileName);
+if ~flagExists
     return;
 end
+[bytes, flagRead] = fcn_INTERNAL_readBytes(fileName);
+if ~flagRead || isempty(bytes)
+    return;
+end
+flagReadable = true;
 
 try
     if strcmp(kind, 'text')
@@ -234,11 +288,36 @@ try
         fingerprint = fcn_CarMesh3D_fingerprint(parts);
     end
 catch
-    % (it cannot be read as its kind: the file's bytes, so a change still
-    % shows)
-    fileID = fopen(fileName, 'r');
-    bytes = fread(fileID, Inf, '*uint8');
-    fclose(fileID);
+    % (it cannot be read as its kind: the file's bytes, read above, so a
+    % change still shows)
     fingerprint = fcn_CarMesh3D_fingerprint(bytes);
 end
 end % Ends fcn_INTERNAL_fileFingerprint
+
+%% fcn_INTERNAL_readBytes
+function [bytes, flagRead] = fcn_INTERNAL_readBytes(fileName)
+% The file's bytes (a column), and true when the file opened and EVERY
+% byte of it was read: the number of bytes read is compared with the
+% file's length, so a file that opens and gives up part-way, such as one
+% locked by another program, is "not read". Nothing here can stop with an
+% error.
+bytes = zeros(0, 1, 'uint8');
+flagRead = false;
+fileID = fopen(fileName, 'r');
+if fileID < 0
+    return;
+end
+closeFile = onCleanup(@() fclose(fileID));
+try
+    if fseek(fileID, 0, 'eof') ~= 0
+        return;
+    end
+    numBytes = ftell(fileID);
+    frewind(fileID);
+    bytes = fread(fileID, Inf, '*uint8');
+    flagRead = numBytes >= 0 && numel(bytes) == numBytes;
+catch
+    bytes = zeros(0, 1, 'uint8');
+    flagRead = false;
+end
+end % Ends fcn_INTERNAL_readBytes

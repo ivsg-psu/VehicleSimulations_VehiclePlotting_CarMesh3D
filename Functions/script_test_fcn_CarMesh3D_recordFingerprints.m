@@ -26,6 +26,9 @@
 %   % * The memo's cases rewritten for a function that keeps nothing
 %   %   % (drafted with Claude; decision D019): case 20008 now asserts
 %   %   % that a large file changed with the same size and time IS seen
+%   % * Cases 20009 and 20010 (drafted with Claude; ruling RL38): the
+%   %   % second output, and a watched file that is locked or holds no
+%   %   % byte: no fingerprint, named in info.Unreadable, nothing stops
 
 % TO-DO:
 %
@@ -257,6 +260,78 @@ bytesFingerprint = fcn_CarMesh3D_fingerprint(junkBytes(:));
 assert(strcmp(junk.Labels, bytesFingerprint) && strcmp(junk.Flips, bytesFingerprint) && strcmp(junk.Parameters, bytesFingerprint) ...
     && strcmp(junk.RawMesh, bytesFingerprint) && strcmp(junk.Mesh, bytesFingerprint));
 assert(isempty(junk.Script));   % (no script there)
+% (junk can still be READ: its bytes are there. The second output says
+% so: the five are there and readable, the script is not there, and
+% nothing is "unreadable")
+[junkAgain, junkInfo] = fcn_CarMesh3D_recordFingerprints(junkFolder);
+assert(isequal(junkAgain, junk));
+assert(isequal(struct2cell(junkInfo.Exists)', {true, true, false, true, true, true}) && isequal(junkInfo.Readable, junkInfo.Exists));
+assert(isequal(size(junkInfo.Unreadable), [1 0]) && iscell(junkInfo.Unreadable));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: the second output, info (which files are there, which could be read)
+figNum = 20009;
+fprintf(1,'Figure %.0f: TEST case: the second output\n', figNum);
+[nowFingerprints, nowInfo] = fcn_CarMesh3D_recordFingerprints(demoFolder);
+assert(isequal(nowFingerprints, withMemo));   % (the first output is the same with one output or two)
+assert(isstruct(nowInfo) && isscalar(nowInfo) && isequal(fieldnames(nowInfo)', {'Exists', 'Readable', 'Unreadable', 'Names'}));
+assert(isequal(fieldnames(nowInfo.Exists)', fieldNames) && isequal(fieldnames(nowInfo.Readable)', fieldNames) && isequal(fieldnames(nowInfo.Names)', fieldNames));
+assert(all(structfun(@(value) islogical(value) && isscalar(value) && value, nowInfo.Exists)));
+assert(all(structfun(@(value) islogical(value) && isscalar(value) && value, nowInfo.Readable)));
+assert(iscell(nowInfo.Unreadable) && isequal(size(nowInfo.Unreadable), [1 0]));
+% (the names are the watched files' names inside the folder)
+for ithField = 1:numel(fieldNames)
+    assert(strcmp(fullfile(demoFolder, nowInfo.Names.(fieldNames{ithField})), watched{ithField}));
+end
+% (an empty folder: nothing is there, nothing is readable, and nothing is
+% "unreadable": a missing file is not an unreadable one)
+[~, noneInfo] = fcn_CarMesh3D_recordFingerprints(emptyFolder);
+assert(~any(structfun(@(value) value, noneInfo.Exists)) && ~any(structfun(@(value) value, noneInfo.Readable)) && isempty(noneInfo.Unreadable));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: a watched file that is there and cannot be read has no fingerprint, and stops nothing (RL38)
+figNum = 20010;
+fprintf(1,'Figure %.0f: TEST case: a watched file that cannot be read\n', figNum);
+% (each watched file in turn is held locked by Java while the function is
+% called: the file is there, it opens, and its bytes cannot be read. The
+% lock is taken and let go inside the local function below. Until
+% 2026-12-27 such a file got the fingerprint of no bytes.)
+for ithField = 1:numel(fieldNames)
+    [lockedFingerprints, lockedInfo] = fcn_INTERNAL_callWhileLocked(watched{ithField}, demoFolder);
+    assert(ischar(lockedFingerprints.(fieldNames{ithField})) && isempty(lockedFingerprints.(fieldNames{ithField})), 'Locked %s: it has a fingerprint', fieldNames{ithField});
+    assert(isequal(lockedInfo.Unreadable, fieldNames(ithField)));
+    assert(lockedInfo.Exists.(fieldNames{ithField}) && ~lockedInfo.Readable.(fieldNames{ithField}));
+    % (the other five are not affected)
+    assert(isequal(rmfield(lockedFingerprints, fieldNames{ithField}), rmfield(withMemo, fieldNames{ithField})));
+    assert(all(structfun(@(value) value, rmfield(lockedInfo.Readable, fieldNames{ithField}))) && all(structfun(@(value) value, lockedInfo.Exists)));
+    % (not the fingerprint of nothing, of either shape)
+    assert(~any(strcmp(lockedFingerprints.(fieldNames{ithField}), {fcn_CarMesh3D_fingerprint(zeros(0, 1, 'uint8')), fcn_CarMesh3D_fingerprint('')})));
+end
+% (let go again: everything reads as before)
+[againFingerprints, againInfo] = fcn_CarMesh3D_recordFingerprints(demoFolder);
+assert(isequal(againFingerprints, withMemo) && isequal(againInfo, nowInfo));
+% (a call that asks for ONE output on a folder with a locked file works too)
+oneOutput = fcn_INTERNAL_callWhileLocked(meshFile, demoFolder);
+assert(isempty(oneOutput.Mesh) && isequal(rmfield(oneOutput, 'Mesh'), rmfield(withMemo, 'Mesh')));
+% (files of no bytes at all, in a folder of their own: there, not
+% readable, no fingerprint; two at once are both named, in order)
+zeroFolder = fullfile(testRoot, 'zero', vehicleID);
+mkdir(zeroFolder);
+zeroNames = {'labelEdits_%s.mat', 'script_CarMesh3D_vehicle_%s.m'};
+for ithName = 1:numel(zeroNames)
+    fileID = fopen(fullfile(zeroFolder, sprintf(zeroNames{ithName}, vehicleID)), 'w');
+    fclose(fileID);
+end
+copyfile(parametersFile, fullfile(zeroFolder, sprintf('vehicleParameters_%s.mat', vehicleID)));
+[zeroFingerprints, zeroInfo] = fcn_CarMesh3D_recordFingerprints(zeroFolder);
+assert(isempty(zeroFingerprints.Labels) && isempty(zeroFingerprints.Script) && ischar(zeroFingerprints.Labels));
+assert(isequal(zeroInfo.Unreadable, {'Labels', 'Script'}));
+assert(zeroInfo.Exists.Labels && ~zeroInfo.Readable.Labels && zeroInfo.Exists.Script && ~zeroInfo.Readable.Script);
+assert(strcmp(zeroFingerprints.Parameters, withMemo.Parameters) && zeroInfo.Readable.Parameters);   % (the file beside them is not affected)
+assert(~zeroInfo.Exists.Mesh && ~zeroInfo.Readable.Mesh && isempty(zeroFingerprints.Mesh));
+% (fast mode: the same)
+[fastZero, fastZeroInfo] = fcn_CarMesh3D_recordFingerprints(zeroFolder, FigNum=-1);
+assert(isequal(fastZero, zeroFingerprints) && isequal(fastZeroInfo, zeroInfo));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests
@@ -383,6 +458,33 @@ for ithName = 1:numel(names)
 end
 fingerprint = fcn_CarMesh3D_fingerprint(parts);
 end % Ends fcn_INTERNAL_expected
+
+%% fcn_INTERNAL_callWhileLocked
+function [fingerprints, info] = fcn_INTERNAL_callWhileLocked(fileName, folder)
+% Calls the function on the folder while one file is held locked (Java's
+% lock on the whole file, which on Windows stops every other read of its
+% bytes). The lock is let go whatever happens. Nothing is written to the
+% file: it is only held. Only ever a file of the test folder.
+assert(contains(fileName, '_CarMesh3D_recordFingerprints') && startsWith(lower(fileName), lower(regexprep(tempdir, '[\\/]+$', ''))), ...
+    'Not a file of the test folder: %s', fileName);
+heldFile = java.io.RandomAccessFile(fileName, 'rw');
+heldChannel = heldFile.getChannel();
+heldLock = heldChannel.lock();
+letGo = onCleanup(@() fcn_INTERNAL_letGo(heldLock, heldChannel, heldFile));
+if nargout < 2
+    fingerprints = fcn_CarMesh3D_recordFingerprints(folder);
+else
+    [fingerprints, info] = fcn_CarMesh3D_recordFingerprints(folder);
+end
+end % Ends fcn_INTERNAL_callWhileLocked
+
+%% fcn_INTERNAL_letGo
+function fcn_INTERNAL_letGo(heldLock, heldChannel, heldFile)
+% Lets a Java file lock go, and closes its file
+heldLock.release();
+heldChannel.close();
+heldFile.close();
+end % Ends fcn_INTERNAL_letGo
 
 %% fcn_INTERNAL_fileBytes
 function bytes = fcn_INTERNAL_fileBytes(fileName)

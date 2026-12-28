@@ -35,15 +35,19 @@ function [findings, flagClean] = fcn_CarMesh3D_checkLayers(options)
 %        objects and timers all the time. A file on the "not yet" list
 %        gives no finding; a file on that list that makes no such call
 %        (or is not listed as L5) is reported, so the list only shrinks.
-%   AC4  The file of decide or of classify (fcn_CarMesh3D_processDecide,
-%        fcn_CarMesh3D_processClassify) names another fcn_CarMesh3D_
+%   AC4  The file of decide, of classify or of allowed
+%        (fcn_CarMesh3D_processDecide, fcn_CarMesh3D_processClassify,
+%        fcn_CarMesh3D_processAllowed) names another fcn_CarMesh3D_
 %        function, reads a clock, a preference or a global, keeps a
 %        persistent, draws a random number, or calls a function that
 %        reads a file.
 %   AC5  A listed L2 or L3 file names a reader of the journal
 %        (fcn_CarMesh3D_recordJournal, fcn_CarMesh3D_meshHistory), or
 %        makes a file-reading call whose inputs name meshHistory or
-%        journal.
+%        journal. One named exception, by the repo owner's decision D022:
+%        fcn_CarMesh3D_processHealth, while it is listed as L3, may name
+%        a reader of the journal (it still may not read the journal's
+%        file itself).
 %   AC6  A listed L2 or L3 file uses a file time: datenum,
 %        fcn_CarMesh3D_fileStamps, or the .date, .Date or .datenum field
 %        of a dir result. Every use counts, with no function left out.
@@ -162,6 +166,21 @@ function [findings, flagClean] = fcn_CarMesh3D_checkLayers(options)
 %   %   % fcn_CarMesh3D_recordFiles and fcn_CarMesh3D_recordRestedOn
 %   %   % (L1), fcn_CarMesh3D_meshLabelFingerprints (L2); and
 %   %   % fcn_CarMesh3D_recordRestedOn's Fingerprints= as a writing option
+%   % * Five more functions on the layer list (drafted with Claude; the
+%   %   % lead's rulings RL11 to RL14 and the folder-health check of
+%   %   % D022): fcn_CarMesh3D_recordScript and
+%   %   % fcn_CarMesh3D_recordFolderCompare (L1),
+%   %   % fcn_CarMesh3D_meshLampCounts and
+%   %   % fcn_CarMesh3D_meshReviewFingerprints (L2),
+%   %   % fcn_CarMesh3D_processHealth (L3); and, by ruling RL34,
+%   %   % fcn_CarMesh3D_recordFolderFingerprint (L1). No rule was changed
+%   % * AC5's one named exception (drafted with Claude; the repo owner's
+%   %   % decision D022, the lead's ruling RL43): the list
+%   %   % journalReaderAllowed, holding fcn_CarMesh3D_processHealth
+%   % * fcn_CarMesh3D_processAllowed is held to AC4's words too (ruling
+%   %   % RL43; added on 2026-12-28, once its file passed)
+%   %   % (fcn_CarMesh3D_processAllowed is not yet held to AC4's words:
+%   %   % see the note at pureNames)
 
 % TO-DO:
 %
@@ -197,15 +216,21 @@ defaultLayerList = { ...
     'fcn_CarMesh3D_recordJournal',             'L1'; ...
     'fcn_CarMesh3D_recordFiles',               'L1'; ...
     'fcn_CarMesh3D_recordRestedOn',            'L1'; ...
+    'fcn_CarMesh3D_recordScript',              'L1'; ...
+    'fcn_CarMesh3D_recordFolderCompare',       'L1'; ...
+    'fcn_CarMesh3D_recordFolderFingerprint',   'L1'; ...
     'fcn_CarMesh3D_meshForm',                  'L2'; ...
     'fcn_CarMesh3D_meshLabelFingerprints',     'L2'; ...
+    'fcn_CarMesh3D_meshLampCounts',            'L2'; ...
+    'fcn_CarMesh3D_meshReviewFingerprints',    'L2'; ...
     'fcn_CarMesh3D_processSteps',              'L3'; ...
     'fcn_CarMesh3D_processGather',             'L3'; ...
     'fcn_CarMesh3D_processClassify',           'L3'; ...
     'fcn_CarMesh3D_processDecide',             'L3'; ...
     'fcn_CarMesh3D_processAllowed',            'L3'; ...
     'fcn_CarMesh3D_processReport',             'L3'; ...
-    'fcn_CarMesh3D_actionMakeWorkingCopy',     'L4'; ...
+    'fcn_CarMesh3D_processHealth',             'L3'; ...
+    'fcn_CarMesh3D_actionMakeWorkingCopy',    'L4'; ...
     'fcn_CarMesh3D_actionSetAside',            'L4'; ...
     'fcn_CarMesh3D_actionDiscard',             'L4'; ...
     'fcn_CarMesh3D_actionSaveLabelEdits',      'L4'; ...
@@ -270,11 +295,22 @@ functionPrefix = 'fcn_CarMesh3D_';                 % (AC4: any function of this 
 % (AC1: a file with one of these names is a new function, and must be on
 % the layer list)
 newFunctionPattern = '^fcn_CarMesh3D_(record|process|action)[A-Z]';
-% (AC4: the files of decide and of classify)
-pureNames = {'fcn_CarMesh3D_processDecide', 'fcn_CarMesh3D_processClassify'};
+% (AC4: the files of decide, of classify and of allowed.
+% fcn_CarMesh3D_processAllowed joined them on 2026-12-28 (ruling RL43),
+% once its file had dropped the template's two getenv lines and passed)
+pureNames = {'fcn_CarMesh3D_processDecide', 'fcn_CarMesh3D_processClassify', 'fcn_CarMesh3D_processAllowed'};
 % (AC5: the journal's readers, and what a journal file's name holds)
 journalReaders = {'fcn_CarMesh3D_recordJournal', 'fcn_CarMesh3D_meshHistory'};
 journalFilePattern = 'meshHistory|journal';
+% (AC5's one exception: the layer-3 functions that may name a reader of
+% the journal. The repo owner's decision D022 (Sean Brennan, 2026-12-27,
+% Q162 A): finding ON02 is found by a separate folder-health check,
+% which may read the journal; gather and decide still never do. The
+% design file's section 11.9 gives the check this named list for it
+% (ruling RL43). It holds exactly this one name, and counts only while
+% the file is listed as L3; a name is added only by the repo owner's
+% decision.)
+journalReaderAllowed = {'fcn_CarMesh3D_processHealth'};
 % (AC2: words that make a window, draw, or ask for a window; the repo's
 % own window makers; any word starting with ui and a small letter counts
 % too, but for the number types uint8 ...)
@@ -447,6 +483,9 @@ for ithFile = 1:numel(files)
     % AC5 and AC6: the journal's reader, and file times, in L2 and L3
     if thisRank == 2 || thisRank == 3
         [lineNumbers, words] = fcn_INTERNAL_findWords(codeLines, journalPattern, {thisName});
+        if thisRank == 3 && any(strcmp(thisName, journalReaderAllowed))
+            lineNumbers = [];   % (decision D022: this one L3 file may name the journal's reader)
+        end
         for ithFound = 1:numel(lineNumbers)
             rows(end+1, :) = {fileName, lineNumbers(ithFound), 'AC5', sprintf('%s (%s) names a reader of the journal: %s', ...
                 thisName, layerWords{thisRank + 1}, words{ithFound})}; %#ok<AGROW>

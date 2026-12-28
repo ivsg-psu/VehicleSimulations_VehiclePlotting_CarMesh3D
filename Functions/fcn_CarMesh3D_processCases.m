@@ -7,7 +7,9 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %
 % Every expected result here is read from that design file: the
 % transitions table (6.9, the column "Intended"), the repair table and the
-% error list (6.8), and the rules R1 to R8 (6.4). None is copied from what
+% error list (6.8), and the rules R1 to R9 (6.4), with Sean's decisions of
+% 2026-12-27 (D020 to D027, D037) and the lead's rulings RL1 to RL10 (the
+% design file's section 11.9) where they are newer. None is copied from what
 % a window showed, and none is left out because a window gets it wrong.
 % What today's windows showed for the same case is kept beside it, as a
 % second opinion only (SeenToday, SeenTags, SeenNote): where the two
@@ -55,15 +57,23 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %                words of the design file's section 6.3 ('notChecked',
 %                'passed', 'failed', 'stale', 'implied', 'held'); '' where
 %                the rules do not fix it (a comment at the case says
-%                why). The text 'none' in place of the cell: no gate has
-%                a state (a folder classed error)
+%                why); 'notKnown' where the item must have NO state,
+%                because a fact its rule reads is not known (the lead's
+%                ruling RL28: its State is empty and its step not open).
+%                The text 'none' in place of the cell: no gate has a
+%                state (a folder classed error)
 %
 %                Steps: 1x7 cell, likewise for each step ('cannotStart',
-%                'notDone', 'done', 'outOfDate'), or 'none'
+%                'notDone', 'done', 'outOfDate', '', 'notKnown'), or
+%                'none'
 %
 %                Class: 'nominal', 'offNominal' or 'error' (section 6.8)
 %
 %                Finding: for 'offNominal', the repair table's row
+%
+%                Notice: '' or 'ON02': a notice of the folder-health
+%                check, which is no finding of the state and leaves the
+%                class as it is (decision D022, ruling RL25)
 %
 %           Action: one step token, the action the case is about
 %
@@ -75,7 +85,15 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %                included, and the list of files not committed stays the
 %                same
 %
-%                Gates, Steps, Class, Finding: as in ExpectedBefore
+%                Gates, Steps, Class, Finding, Notice: as in
+%                ExpectedBefore
+%
+%                FilesExist: files that must be there afterwards in the
+%                working copy, whatever was there before (added for the
+%                records the rulings have the actions write: RL24, RL30),
+%                from {'StartRecord' (what the copy started from, D023),
+%                'RestedOn' (what the flips were saved against, CG18),
+%                'BuildRecord', 'Stage1' (the stage-1 cache)}
 %
 %                FindingFile: for 'error' and where a finding is about
 %                one file, the file its evidence must name ('Answers',
@@ -202,6 +220,25 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %      'damage:partBuilt'      the files of an interrupted build
 %      'damage:scriptNoFlips'  the vehicle's script replaced by one that
 %                              does not replay saved flips
+%      'noMeshVehicle'         (as a case's first token) the case does not
+%                              start from the case vehicle: it starts from
+%                              a working copy of a vehicle folder that
+%                              holds its script and its parameters and no
+%                              mesh at all (no raw mesh, no stage-1 cache,
+%                              no built mesh), as three folders of
+%                              DataSomeday do
+%      'import'                "Import the model", step 0 (decision D037,
+%                              row TR17). No such step exists in today's
+%                              windows
+%      'lampsRewire'           "Wire the lamps" opened, the lamps wired
+%                              again so that the file's units are the
+%                              labels', saved (row TR09)
+%      'reviewAnswer'          "Review all gates" opened, one of the
+%                              review's questions answered and saved, no
+%                              decision given (row TR18, ruling RL27)
+%      'damage:noStartRecord'  the working copy's start record taken away
+%                              (a copy made before the record existed:
+%                              finding ON11, ruling RL24)
 %
 % DEPENDENCIES:
 %
@@ -239,15 +276,55 @@ function [cases, rows] = fcn_CarMesh3D_processCases(options)
 %   %   % D027): a label edit that leaves the covers the same. Cases
 %   %   % TC-TR02-a and TC-TR02-c (a body face painted as trim) are now
 %   %   % TC-TR16-a and TC-TR16-b; nothing else about them changed
+%   % * After the decisions of the afternoon (drafted with Claude; D020
+%   %   % to D027, D037; the lead's rulings RL1 to RL10):
+%   %   % - Ruling RL9, rule R8 as revised: a trim paint leaves the covers
+%   %   %   the same, so step 2 stays done. Changed: what TC-TR16-a and
+%   %   %   TC-TR16-b expect afterwards, what TC-ON05-a expects before,
+%   %   %   and what TC-ON05-b expects afterwards (the new states
+%   %   %   namesFresh and namesKept). In TC-TR16-b gate 2 is now stated
+%   %   %   (stale): step 2 is done, so rule R4 works it out. Today's
+%   %   %   window shows step 2 out of date there: the new tag DF24
+%   %   % - Ruling RL7: a commit is refused when the library changed
+%   %   %   under the working copy: the new case TC-TR11-d
+%   %   % - Row TR17 (D037, ruling RL1), the import step, with the cases
+%   %   %   TC-TR17-a and TC-TR17-b and the tokens noMeshVehicle and
+%   %   %   import; nothing of it can be pressed today
+%   % * After the lead's rulings RL18 to RL32 (drafted with Claude):
+%   %   % - RL25, D022: ON02 is a notice of the health check, not a
+%   %   %   finding of the state: TC-ON02-a and TC-TR13-b expect class
+%   %   %   nominal with the notice (the new part Notice)
+%   %   % - RL22: row ON07 is withdrawn: lamp units that disagree are
+%   %   %   the nominal state "step 5 out of date". Its cases moved to
+%   %   %   row TR09: TC-ON07-a is TC-TR09-c, TC-ON07-b is TC-TR09-d,
+%   %   %   and the repair TC-TR13-d is TC-TR09-e (the step's own save,
+%   %   %   token lampsRewire)
+%   %   % - RL23, RL28: with no readable stage-1 cache the covers are
+%   %   %   not known: TC-ON01-a, -b, -c state gates 1 and 2 and step 2
+%   %   %   as 'notKnown'; the repair of ON01 is the new case TC-TR13-i
+%   %   % - RL24: row ON11 (no start record) with TC-ON11-a to -c and
+%   %   %   its repair TC-TR13-h; RL27: row TR18 with TC-TR18-a and -b
+%   %   % - RL30, D020, D023, CG18: the new part FilesExist; TC-TR01-a,
+%   %   %   TC-TR11-a and TC-TR14-a name the records and the journal
+%   %   %   line a fresh working copy must hold; the tag DF25
+%   % * After the lead's rulings RL44 to RL54 (drafted with Claude):
+%   %   % - RL49: finding ON08 changes no word: TC-ON08-a, TC-TR13-e
+%   %   %   (before) and TC-TR11-d state the working copy's own gates
+%   %   %   and steps, step 7 not done
+%   %   % - RL53: the new case TC-TR17-c, the import refused when the
+%   %   %   parameters file is missing
 
 % TO-DO:
 %
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In fcn_CarMesh3D_processCases
-%   % * Add a "first build" row and case once the design file says how a
-%   %   % new vehicle starts (its section 6.10, DF07)
-%   % * State gate 6 where it is left '' today, once P3 reads the
-%   %   % fingerprints an approval rested on (see the note at the states)
+%   % * State gate 6 where it is left '' today (ruling RL3 says how: the
+%   %   % approval must rest on today's fingerprints), once it is read
+%   %   % from the case vehicle's review file whether its library approval
+%   %   % holds the fingerprints it rested on (see the note at the states)
+%   % * fcn_CarMesh3D_processCasePress does not look at the parts
+%   %   % FilesExist and Notice, nor at a journal line of a copy that did
+%   %   % not exist before the action (TC-TR01-a, TC-TR14-a)
 
 arguments
     options.FigNum = []   % Prints the coverage count if given; -1 prints nothing
@@ -296,7 +373,10 @@ end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % EDIT HERE (1 of 3): the rows that need a case. Each is a row of the
 % design file's transitions table (6.9: TR, and the forbidden attempts
-% FT), of its repair table (6.8: ON; ON03 was withdrawn there), or one of
+% FT; TR17 is decision D037 with the lead's ruling RL1 of section 11.9,
+% TR18 its ruling RL27, neither yet in that table), of its repair table
+% (6.8: ON; ON03 was withdrawn there, ON07 by ruling RL22; ON11 is
+% ruling RL24), or one of
 % the five kinds of error listed under that table, named ERR01 to ERR05
 % in the order the design file lists them.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -317,6 +397,8 @@ rowList = {
     'TR14', 'transition', 'set a working copy aside'
     'TR15', 'transition', 'resume a working copy'
     'TR16', 'transition', 'save label edits that leave the covers the same'
+    'TR17', 'transition', 'import the model (step 0): a new vehicle''s first mesh'
+    'TR18', 'transition', 'save the review''s answers'
     'FT01', 'forbidden',  'answer a gate that is held'
     'FT02', 'forbidden',  'build while gate 2 is not passed'
     'FT03', 'forbidden',  'save flips while gate 1 is not passed'
@@ -328,10 +410,10 @@ rowList = {
     'ON04', 'repair',     'a gate''s answer has no fingerprint'
     'ON05', 'repair',     'a label edit whose picking filter is empty'
     'ON06', 'repair',     'saved flips that match no face of the mesh'
-    'ON07', 'repair',     'lamp functions name a unit the labels no longer give, or miss one'
     'ON08', 'repair',     'the library copy changed after the working copy was made'
     'ON09', 'repair',     'files of an interrupted save or build'
     'ON10', 'repair',     'the vehicle''s script does not replay saved flips'
+    'ON11', 'repair',     'the working copy has no record of what it started from'
     'ERR01', 'error',     'the parameters file is missing while a mesh or edits exist'
     'ERR02', 'error',     'the raw mesh is missing for a vehicle whose script imports one'
     'ERR03', 'error',     'a file exists and cannot be read as its kind'
@@ -361,12 +443,16 @@ rows = cell2struct(rowList, {'ID', 'Table', 'Description'}, 2);
 % THE STATES, written once and used by name. They are read from the
 % rules, and each is the state of every gate and step:
 % - A step: R8 and section 6.3. Step 1 is done (the vehicle is chosen).
-%   Step 2 is done while its flips file is saved and the labels have not
+%   Step 2 is done while its flips file is saved and the covers have not
 %   changed since (with no record of what the flips were saved against,
 %   nothing shows a change, so a saved file is "done": 6.3); it is out of
-%   date after a label save. Step 3 is done by the one fallback while
-%   there is no build record (section 6.8, the survey: nominal) and no
-%   input has changed in the working copy; out of date after a label or
+%   date after a label save that changes the covers, and ONLY then (R8
+%   as revised, R9; ruling RL9): a body face painted as glass changes
+%   the covers, a body face painted as trim does not. Step 3 is done
+%   while no input has changed in the working copy since the build the
+%   library's mesh came from (there is no build record in the library's
+%   folder; the record is written when the working copy is made, D020,
+%   and no file-time fallback is built); out of date after a label or
 %   flips save; done after a build. Steps 4 and 5 are done: every lamp
 %   has a kind, and every lamp the labels give is wired. Step 7 is done
 %   only while nothing is uncommitted.
@@ -386,7 +472,7 @@ rows = cell2struct(rowList, {'ID', 'Table', 'Description'}, 2);
 %   (R3).
 % - Gate 6 is implied when step 6 is done and the review is approved
 %   (R3), and the approval counts only while the fingerprints it rested
-%   on still match (TR10; section 6.10, DF05). Whether the library Fit's
+%   on still match (ruling RL3; TR10; section 6.10, DF05). Whether the library Fit's
 %   approval still rests on matching fingerprints after a gate is
 %   answered again is not fixed by the design from the Start alone. So
 %   gate 6 is left '' wherever gates 1 to 5 are all passed or implied
@@ -397,6 +483,7 @@ rows = cell2struct(rowList, {'ID', 'Table', 'Description'}, 2);
 %   implied is held.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 P = 'passed'; F = 'failed'; S = 'stale'; I = 'implied'; H = 'held'; N = 'notChecked';
+K = 'notKnown';   % (no state: a fact the item's rule reads is not known, ruling RL28)
 D = 'done'; O = 'outOfDate'; U = 'notDone';   % (U: only step 7, "something is uncommitted")
 allFiles = {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord', 'Journal'};
 allButAnswers = {'Labels', 'Flips', 'Lamps', 'Mesh', 'BuildRecord'};
@@ -416,9 +503,14 @@ flipsFailed   = {{P,F,H,H,H,H},       {D,D,O,D,D,'',U}};  % ... gate 2's check f
 built         = {{P,P,I,I,I,''},      {D,D,D,D,D,'',U}};  % ... and a build
 approved      = {{P,P,I,I,I,I},       {D,D,D,D,D,D,U}};   % ... and the review approved
 committed     = {{P,P,I,I,I,I},       {D,D,D,D,D,D,D}};   % ... and saved to the library
-labelsFresh   = {{S,H,H,H,H,H},       {D,O,O,D,D,'',U}};  % a label save with gate 1 stale (before or after)
-labelsKept    = {{P,'',H,H,H,H},      {D,O,O,D,D,'',U}};  % a label save that leaves gate 1 passed
-libraryNewer  = {{'','','','','',''}, {'','','','','','',D}};    % ON08: "nothing to commit" on the library's copy; the rest is not fixed by the Start
+labelsFresh   = {{S,H,H,H,H,H},       {D,O,O,D,D,'',U}};  % a label save that changes the covers (TR02): gate 1 stale, step 2 out of date
+namesFresh    = {{S,H,H,H,H,H},       {D,D,O,D,D,'',U}};  % a label save that leaves the covers the same (TR16), gate 1 stale before it: step 2 stays done (R8, RL9)
+namesKept     = {{P,S,H,H,H,H},       {D,D,O,D,D,'',U}};  % the same save after gate1Yes: gates 1 and 2 keep their states (TR16); step 2 is done, so gate 2 is worked out (R4): its saved answer is stale, as before the save
+noMesh        = {{N,H,H,H,H,H},       {'','','','','','',''}};   % a vehicle with a script, parameters and no mesh: no gate can be answered; which word each step has (not done, or cannot start) the rules do not say
+imported      = {{N,H,H,H,H,H},       {D,U,D,'',U,U,U}};  % ... after the import (TR17): the mesh exists (step 1) and is built with its record (step 3); no flips, no lamp functions, no review; step 4 is done when every lamp face of the built mesh has a kind (today's rule, ruling RL12), which the Start does not fix for a vehicle not named here
+lampsOut      = {{P,P,I,I,N,H},       {D,D,D,D,O,D,U}};   % after gate1Yes, gate2Yes: the lamp file names a unit the labels do not give. A NOMINAL state (ruling RL22): step 5 out of date and open, gate 5 not implied (R3), gate 6 held (R7)
+cacheGone     = {{K,H,H,H,H,H},       {D,K,D,D,'',D,U}};  % after gate1Yes, gate2Yes: no readable stage-1 cache (finding ON01). The covers are not known (CG26, RL23), so gate 1 and step 2 have no state (RL28), and every gate below gate 1 is held (R7): gate 2 too, whose own state underneath is not known either; step 5: the rules do not say whether the lamp units can be read then
+libraryNewer  = {flipsSaved{1},       flipsSaved{2}};     % ON08 after gate1Yes and a flips save: the finding changes no step's or gate's word (ruling RL49): the state is the working copy's own, and step 7 follows its fingerprints (not done: files are not committed)
 errorState    = {'none', 'none', 'error', ''};            % a folder classed error: no step or gate has a state (6.8)
 
 toGateTwo = {'gate1Yes', 'gate2Yes'};
@@ -428,8 +520,9 @@ caseList = cell(0, 8);
 % --- TR01: make a working copy
 caseList(end+1,:) = {'TC-TR01-a', 'opening the main window makes a working copy equal to the library''s', ...
     {}, noState, 'open', ...
-    fcn_INTERNAL_expect(fresh, 'LibraryKeep', allFiles), ...
-    'TR01; R2 (gate 1''s saved answer rests on other fingerprints); R7', true};
+    fcn_INTERNAL_expect(fresh, 'LibraryKeep', allFiles, 'JournalLines', 1, 'FilesExist', {'StartRecord', 'RestedOn', 'BuildRecord'}), ...
+    ['TR01; R2 (gate 1''s saved answer rests on other fingerprints); R7; D023 (the start record), CG18 (the record of what the flips rest on), ' ...
+    'D020 (the build record), rulings RL6 and RL30 (one journal line, in the working copy: one more line than the library''s journal)'], true};
 
 % --- TR02 and TR16: save label edits. A saved edit is judged by what it
 % changed, not by which window saved it (Sean, 2026-12-27: decisions D025
@@ -445,16 +538,17 @@ caseList(end+1,:) = {'TC-TR01-a', 'opening the main window makes a working copy 
 % Project_CarMesh3D\scratch\AG1, hold them under the old names.)
 caseList(end+1,:) = {'TC-TR16-a', 'Mark lamps and glass: a body face painted as trim, gate 1 stale', ...
     {}, fresh, 'paintFix1:trim:300', ...
-    fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
-    'TR16; D015 (the first step''s editor is always allowed); R8; R9 (trim is not a cover: gate 1 is not touched and stays stale)', true};
+    fcn_INTERNAL_expect(namesFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
+    'TR16; D015 (the first step''s editor is always allowed); R9 (trim is not a cover: gate 1 is not touched and stays stale); R8 and ruling RL9 (the covers did not change, so step 2 stays done; step 3 is out of date)', true};
 caseList(end+1,:) = {'TC-TR02-b', 'Mark lamps and glass: a body face painted as glass, gate 1 failed: it goes stale', ...
     {'gate1No'}, gateOneNo, 'paintFix1:glass:500', ...
     fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
     'TR02 (gate 1 passed or failed to stale); R2; R8', true};
 caseList(end+1,:) = {'TC-TR16-b', 'Mark lamps and glass after gate 1 passed (going back): a body face painted as trim, gate 1 stays passed', ...
     {'gate1Yes'}, gateOneYes, 'paintFix1:trim:300', ...
-    fcn_INTERNAL_expect(labelsKept, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
-    'TR16; D015 (going back to an earlier step is always possible); R1 and R9 (the covers, which gate 1''s answer rests on, did not change); R8', true};
+    fcn_INTERNAL_expect(namesKept, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
+    ['TR16 (gate 1 and gate 2 must not change); D015 (going back to an earlier step is always possible); R1 and R9 (the covers, which gate 1''s answer rests on, did not change); ' ...
+    'R8 and ruling RL9 (step 2 stays done); R4 and R2 (step 2 is done, so gate 2 is worked out: stale, as before the save)'], true};
 caseList(end+1,:) = {'TC-TR02-d', 'Mark lamps and glass after gate 1 passed: a body face painted as glass, gate 1 goes stale', ...
     {'gate1Yes'}, gateOneYes, 'paintFix1:glass:500', ...
     fcn_INTERNAL_expect(labelsFresh, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
@@ -539,6 +633,27 @@ caseList(end+1,:) = {'TC-TR09-b', 'Wire the lamps asked for while gate 1 is fail
     {'gate1No'}, gateOneNo, 'tryStep:5', ...
     fcn_INTERNAL_expect(gateOneNo, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
     'TR09 (allowed when gates 1 to 4 are passed or implied); R5 (Q151 A)', true};
+% (Lamp units that disagree: the nominal state "step 5 out of date", by
+% ruling RL22, which withdrew finding ON07. These three cases were
+% TC-ON07-a, TC-ON07-b and the repair TC-TR13-d until 2026-12-27 evening;
+% the runs saved before then hold them under the old names. The first
+% two keep a damage as their action, as before, so that what today's
+% windows showed for them still belongs to them; they state no file or
+% journal expectation, as every damage case. The third is the step's own
+% save, which the finding no longer locks: step 5 is open.)
+caseList(end+1,:) = {'TC-TR09-c', 'the lamp file names a lamp the labels do not give: Wire the lamps is out of date, and the folder is nominal', ...
+    toGateTwo, bothGates, 'damage:lampRename', ...
+    fcn_INTERNAL_expect(lampsOut), ...
+    'ruling RL22 (no finding: the nominal state step 5 out of date); TR09; R3 (gate 5 is implied only while step 5 is done); R7', true};
+caseList(end+1,:) = {'TC-TR09-d', 'the lamp file put back', ...
+    [toGateTwo, {'damage:lampRename'}], lampsOut, 'putBack', ...
+    fcn_INTERNAL_expect(bothGates), ...
+    'ruling RL22 (nominal before and after); R3; R8', true};
+caseList(end+1,:) = {'TC-TR09-e', 'Wire the lamps while it is out of date: wired again so that the units are the labels'', and saved', ...
+    [toGateTwo, {'damage:lampRename'}], lampsOut, 'lampsRewire', ...
+    fcn_INTERNAL_expect(bothGates, 'FilesChange', {'Lamps'}, 'FilesKeep', {'Labels', 'Flips', 'Mesh', 'Answers', 'BuildRecord'}, ...
+    'LibraryKeep', allFiles, 'JournalLines', 1), ...
+    'TR09 (gates 1 to 4 are passed or implied: step 5 is open); rulings RL21 and RL22 (nothing locks the step''s own save); R3 (step 5 done again: gate 5 implied)', false};
 
 % --- TR10: approve the review
 caseList(end+1,:) = {'TC-TR10-a', 'Review all gates: Approve, after a build', ...
@@ -555,8 +670,10 @@ caseList(end+1,:) = {'TC-TR10-b', 'Review all gates: Approve asked for while gat
 caseList(end+1,:) = {'TC-TR11-a', 'Save to the library with all six gates passed or implied', ...
     [toBuild, {'build', 'approve'}], approved, 'commit', ...
     fcn_INTERNAL_expect(committed, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Answers'}, ...
-    'LibraryChange', {'Flips', 'Mesh', 'Answers', 'BuildRecord', 'Journal'}, 'LibraryKeep', {'Labels', 'Lamps'}, 'JournalLines', 1), ...
-    'TR11 (Q150 A): one journal line; the fresh working copy''s facts equal the library''s', true};
+    'LibraryChange', {'Flips', 'Mesh', 'Answers', 'BuildRecord', 'Journal'}, 'LibraryKeep', {'Labels', 'Lamps'}, 'JournalLines', 1, ...
+    'FilesExist', {'StartRecord', 'RestedOn', 'BuildRecord'}), ...
+    ['TR11 (Q150 A): one journal line; the fresh working copy''s facts equal the library''s; ruling RL30 (the fresh copy''s start record is renewed: ' ...
+    'it holds the library''s fingerprints after the commit; D023: the start record itself never goes to the library)'], true};
 caseList(end+1,:) = {'TC-TR11-b', 'Save to the library asked for while gate 1 is failed', ...
     {'gate1No'}, gateOneNo, 'commit', ...
     fcn_INTERNAL_expect(gateOneNo, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
@@ -565,6 +682,14 @@ caseList(end+1,:) = {'TC-TR11-c', 'Save to the library asked for while gate 2 is
     {'gate1Yes', 'flips:1:20'}, flipsSaved, 'commit', ...
     fcn_INTERNAL_expect(flipsSaved, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
     'TR11 (Q150 A); TR08 and FT02 (a build needs gate 2 passed); R5', true};
+% (ruling RL7: a commit never writes older files over newer ones. All six
+% gates are passed or implied in the working copy, so that the library's
+% change is the only reason to refuse. The state is the one the catalogue
+% gives a folder with finding ON08: see TC-ON08-a.)
+caseList(end+1,:) = {'TC-TR11-d', 'Save to the library asked for after the library copy changed under the working copy', ...
+    [toBuild, {'build', 'approve', 'damage:libraryChanged'}], {approved{1}, approved{2}, 'offNominal', 'ON08'}, 'commit', ...
+    fcn_INTERNAL_expect({approved{1}, approved{2}, 'offNominal', 'ON08'}, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR11 with ruling RL7 (refused when the library changed after the working copy was made; the way on is the repair of ON08); D023, D024; ruling RL49 (the finding changes no word: all six gates stay passed or implied, step 7 stays not done)', false};
 
 % --- TR12: discard. (The journal: the working copy is replaced by a new
 % one, so its line count is the library''s again; the rules do not fix a
@@ -586,19 +711,34 @@ caseList(end+1,:) = {'TC-TR13-a', 'the repair of flips that match no face: the u
     'KeptInVersions', {'Flips'}), ...
     'TR13; ON06 (asks); section 6.8, repair rules 1, 3 and 5 (step 3: the rules do not say whether flips equal again to the library''s leave the build current)', false};
 caseList(end+1,:) = {'TC-TR13-b', 'the repair of a file changed outside: a journal line "changed outside" added', ...
-    {'gate1Yes', 'outsideEdit:Flips'}, {flipsSaved{1}, flipsSaved{2}, 'offNominal', 'ON02'}, 'repair:ON02', ...
+    {'gate1Yes', 'outsideEdit:Flips'}, {flipsSaved{1}, flipsSaved{2}, 'nominal', '', 'ON02'}, 'repair:ON02', ...
     fcn_INTERNAL_expect(flipsSaved, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
-    'TR13; ON02 (does not ask: nothing a person made is touched); section 6.8, repair rules 1 and 5', false};
+    ['TR13 with ruling RL25 (allowed in a nominal folder: the caller hands in the health check''s notice); D022 (ON02 is a notice, the class stays nominal); ' ...
+    'ON02 (does not ask: nothing a person made is touched); section 6.8, repair rules 1 and 5'], false};
 caseList(end+1,:) = {'TC-TR13-c', 'the repair of a label edit with an empty filter: the edit removed', ...
     {'paintFix1:trim:300', 'damage:emptyFilter'}, {fresh{1}, {D,D,D,D,D,'',U}, 'offNominal', 'ON05'}, 'repair:ON05', ...
     fcn_INTERNAL_expect({fresh{1}, {D,D,D,D,D,'',U}}, 'FilesChange', {'Labels'}, 'FilesKeep', allButLabels, 'LibraryKeep', allFiles, 'JournalLines', 1, ...
     'KeptInVersions', {'Labels'}), ...
     'TR13; ON05 (asks; next to: the state without that edit); section 6.8, repair rules 1, 3 and 5', false};
-caseList(end+1,:) = {'TC-TR13-d', 'the repair of lamp functions that name a lamp the labels do not give: wired again and saved', ...
-    [toGateTwo, {'damage:lampRename'}], {{P,P,I,I,N,H}, {D,D,D,D,O,D,U}, 'offNominal', 'ON07'}, 'repair:ON07', ...
-    fcn_INTERNAL_expect(bothGates, 'FilesChange', {'Lamps'}, 'FilesKeep', {'Labels', 'Flips', 'Mesh', 'Answers', 'BuildRecord'}, ...
-    'LibraryKeep', allFiles, 'JournalLines', 1, 'KeptInVersions', {'Lamps'}), ...
-    'TR13; ON07 (asks); section 6.8, repair rules 1, 3 and 5; TR09', false};
+% (TC-TR13-d, the repair of ON07, is TC-TR09-e since ruling RL22 withdrew
+% that finding; the letter d is not used again.)
+% (ON11, ruling RL24: the repair asks the person whether the library has
+% changed since the copy was made, and on "no" writes the record from the
+% library as it is now. No file a person made is touched, so nothing goes
+% to versions\.)
+caseList(end+1,:) = {'TC-TR13-h', 'the repair of a working copy with no start record: the person says the library has not changed, and the record is written', ...
+    {'gate1Yes', 'damage:noStartRecord'}, {gateOneYes{1}, gateOneYes{2}, 'offNominal', 'ON11'}, 'repair:ON11', ...
+    fcn_INTERNAL_expect(gateOneYes, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles, 'JournalLines', 1, ...
+    'FilesExist', {'StartRecord'}), ...
+    'TR13; ON11 and ruling RL24 (asks; writes the start record from the library as it is now); section 6.8, repair rules 1, 2 and 5', false};
+% (ON01, ruling RL23: the repair makes the stage-1 cache again. It needs
+% no gate, asks nothing, and changes a derived file and no state.)
+caseList(end+1,:) = {'TC-TR13-i', 'the repair of a missing stage-1 cache: the cache is made again', ...
+    [toGateTwo, {'damage:remove:Stage1'}], {cacheGone{1}, cacheGone{2}, 'offNominal', 'ON01'}, 'repair:ON01', ...
+    fcn_INTERNAL_expect(bothGates, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord'}, 'LibraryKeep', allFiles, 'JournalLines', 1, ...
+    'FilesExist', {'Stage1'}), ...
+    ['TR13; ON01 and ruling RL23 (its own repair, rebuildStage1; needs no gate, asks nothing); rulings RL28 and CG26 (before: the covers are not known); ' ...
+    'section 6.8, repair rules 1 and 5; theme TH3 (the same inputs give the same cache: the gates'' answers hold again)'], false};
 % (ON08: the whole working copy is set aside, untouched inside, and a new
 % one is made: nothing goes to versions\, and the new copy is "fresh")
 caseList(end+1,:) = {'TC-TR13-e', 'the repair of a library copy changed after the working copy was made: set aside, and a new copy', ...
@@ -624,12 +764,57 @@ caseList(end+1,:) = {'TC-TR13-g', 'the repair of a script that does not replay s
 % --- TR14, TR15: set aside, resume
 caseList(end+1,:) = {'TC-TR14-a', 'closed and opened again with the changed working copy set aside', ...
     {'gate1Yes', 'flips:1:10'}, flipsSaved, 'reopenSetAside', ...
-    fcn_INTERNAL_expect(fresh, 'FilesChange', {'Flips', 'Answers'}, 'LibraryKeep', allFiles, 'NumSetAside', 1, 'FlagSetAsideUnchanged', true), ...
-    'TR14 (the folder renamed, every file inside it unchanged; a fresh working copy: TR01)', true};
+    fcn_INTERNAL_expect(fresh, 'FilesChange', {'Flips', 'Answers'}, 'LibraryKeep', allFiles, 'NumSetAside', 1, 'FlagSetAsideUnchanged', true, ...
+    'JournalLines', 1, 'FilesExist', {'StartRecord', 'RestedOn', 'BuildRecord'}), ...
+    ['TR14 (the folder renamed, every file inside it unchanged; a fresh working copy: TR01); ruling RL30 (the fresh copy has its own start record, ' ...
+    'and the set-aside writes its one journal line in the fresh copy: one more line than the library''s journal)'], true};
+
+% --- TR18: save the review's answers (ruling RL27): allowed when gates 1
+% to 5 are passed or implied, like any step. Nothing to press with: the
+% press function has no token that answers a review question without a
+% decision. (Gate 6 afterwards: '' as in the state before, see the note
+% at the states.)
+caseList(end+1,:) = {'TC-TR18-a', 'Review all gates: one review question answered and saved, gates 1 to 5 passed or implied', ...
+    toGateTwo, bothGates, 'reviewAnswer', ...
+    fcn_INTERNAL_expect(bothGates, 'FilesChange', {'Answers'}, 'FilesKeep', allButAnswers, 'LibraryKeep', allFiles, 'JournalLines', 1), ...
+    'TR18 (ruling RL27); R5; R8 (step 6 stays done: the answer saved now rests on today''s fingerprints)', false};
+caseList(end+1,:) = {'TC-TR18-b', 'Review all gates: a review question answered while gate 1 is failed', ...
+    {'gate1No'}, gateOneNo, 'reviewAnswer', ...
+    fcn_INTERNAL_expect(gateOneNo, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR18 (ruling RL27: allowed when gates 1 to 5 are passed or implied); R5', false};
 caseList(end+1,:) = {'TC-TR15-a', 'closed and opened again: the changed working copy is resumed', ...
     {'gate1Yes', 'flips:1:10'}, flipsSaved, 'reopen', ...
     fcn_INTERNAL_expect(flipsSaved, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0, 'NumSetAside', 0), ...
     'TR15 (must change: nothing)', true};
+
+% --- TR17: import the model, step 0 (decision D037; the lead's ruling
+% RL1). Nothing of it can be pressed today: no such step exists in
+% today's windows, and the case vehicle has a mesh. The import works in a
+% working copy, never in the library; it is allowed when no built mesh
+% exists, and needs no gate, no labels and no flips. It must make the raw
+% mesh, the stage-1 cache, the built mesh and the build record, and write
+% one journal line. (Of these, the catalogue's seven file names hold the
+% mesh, the build record and the journal; the raw mesh and the stage-1
+% cache have no name among the seven, so the case runner of P4 must look
+% at them by itself.) The vehicle reaches the library only by TR11.
+caseList(end+1,:) = {'TC-TR17-a', 'Import the model in a working copy that holds a script, parameters and no mesh', ...
+    {'noMeshVehicle'}, noMesh, 'import', ...
+    fcn_INTERNAL_expect(imported, 'FilesChange', {'Mesh', 'BuildRecord'}, 'FilesKeep', {'Labels', 'Flips', 'Lamps', 'Answers'}, ...
+    'LibraryKeep', allFiles, 'JournalLines', 1), ...
+    ['TR17; D037; ruling RL1 (in the working copy; the raw mesh, the stage-1 cache, the built mesh and the build record are made; one journal line: RL6); ' ...
+    'FT04 (nothing in the library changes); R2 (no answer: gate 1 not checked); R7; section 6.8, the survey (a built mesh and no lamp-functions file: step 5 not done)'], false};
+caseList(end+1,:) = {'TC-TR17-b', 'Import the model asked for in a working copy that has a mesh', ...
+    {}, fresh, 'import', ...
+    fcn_INTERNAL_expect(fresh, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR17; ruling RL1 (allowed only when no built mesh exists); D037 (the import is before the ladder, for a new vehicle''s first mesh)', false};
+% (ruling RL53: the import cannot start while its inputs, the script and
+% the parameters, do not exist. Here the parameters file is taken away
+% from a folder that has no mesh and no edits: not one of section 6.8's
+% errors, which need a mesh or edits beside the missing parameters.)
+caseList(end+1,:) = {'TC-TR17-c', 'Import the model asked for with no mesh and no parameters file: it cannot start', ...
+    {'noMeshVehicle', 'damage:remove:Parameters'}, noMesh, 'import', ...
+    fcn_INTERNAL_expect(noMesh, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR17 with ruling RL53 (the import asks for its inputs; without them step 0 cannot start, and an action on a step that cannot start is refused: RL48)', false};
 
 % --- FT01: answer a gate that is held
 caseList(end+1,:) = {'TC-FT01-a', 'gate 2 answered Yes while gate 1 is stale', ...
@@ -679,24 +864,28 @@ caseList(end+1,:) = {'TC-FT06-a', 'a save of label edits holding an edit with an
 % --- ON01: the stage-1 cache missing or unreadable. (The files and the
 % journal: the Action is the damage itself, made by other means, so no
 % file expectation is stated for a damage.)
-caseList(end+1,:) = {'TC-ON01-a', 'the stage-1 cache taken away: the same state, the editors using the built mesh', ...
+% (Until the rulings RL23 and RL28 these three expected "the same state".
+% Now: with no readable stage-1 cache the covers are not known (CG26), so
+% gates 1 and 2 and step 2, whose rules read the covers, have no state.)
+caseList(end+1,:) = {'TC-ON01-a', 'the stage-1 cache taken away: the covers are not known, gates 1 and 2 have no state', ...
     toGateTwo, bothGates, 'damage:remove:Stage1', ...
-    fcn_INTERNAL_expect(bothGates, 'Class', 'offNominal', 'Finding', 'ON01', 'FindingFile', 'Stage1'), ...
-    'ON01 (next to: the same state)', true};
+    fcn_INTERNAL_expect(cacheGone, 'Class', 'offNominal', 'Finding', 'ON01', 'FindingFile', 'Stage1'), ...
+    'ON01; rulings RL23 and RL28 with CG26 (the covers are not known: no state for gates 1 and 2 and step 2); R7', true};
 caseList(end+1,:) = {'TC-ON01-b', 'the stage-1 cache put back', ...
-    [toGateTwo, {'damage:remove:Stage1'}], {bothGates{1}, bothGates{2}, 'offNominal', 'ON01'}, 'putBack', ...
+    [toGateTwo, {'damage:remove:Stage1'}], {cacheGone{1}, cacheGone{2}, 'offNominal', 'ON01'}, 'putBack', ...
     fcn_INTERNAL_expect(bothGates), ...
     'section 6.8 (nominal); R8 (no rule uses a file time)', true};
-caseList(end+1,:) = {'TC-ON01-c', 'the stage-1 cache unreadable: the same state, the editors using the built mesh', ...
+caseList(end+1,:) = {'TC-ON01-c', 'the stage-1 cache unreadable: the covers are not known, gates 1 and 2 have no state', ...
     toGateTwo, bothGates, 'damage:garbage:Stage1', ...
-    fcn_INTERNAL_expect(bothGates, 'Class', 'offNominal', 'Finding', 'ON01', 'FindingFile', 'Stage1'), ...
-    'ON01 (missing or unreadable; next to: the same state)', true};
+    fcn_INTERNAL_expect(cacheGone, 'Class', 'offNominal', 'Finding', 'ON01', 'FindingFile', 'Stage1'), ...
+    'ON01 (missing or unreadable); rulings RL23 and RL28 with CG26; R7', true};
 
 % --- ON02: a file changed by other means
 caseList(end+1,:) = {'TC-ON02-a', 'the flips file changed by other means, with no journal line', ...
     {'gate1Yes'}, gateOneYes, 'outsideEdit:Flips', ...
-    fcn_INTERNAL_expect(flipsSaved, 'Class', 'offNominal', 'Finding', 'ON02', 'FindingFile', 'Flips'), ...
-    'ON02; section 6.9, last paragraph (the state follows the fingerprints as in TR07)', false};
+    fcn_INTERNAL_expect(flipsSaved, 'Notice', 'ON02', 'FindingFile', 'Flips'), ...
+    ['ON02 with D022 and ruling RL25 (a notice of the folder-health check, naming the file; the class stays nominal and the state has no finding); ' ...
+    'section 6.9, last paragraph (the state follows the fingerprints as in TR07)'], false};
 
 % --- ON04: an answer with no fingerprint
 caseList(end+1,:) = {'TC-ON04-a', 'gate 1''s saved answer left with no fingerprint', ...
@@ -709,13 +898,13 @@ caseList(end+1,:) = {'TC-ON04-a', 'gate 1''s saved answer left with no fingerpri
 % is taken out, so gates and steps 2 to 5 are those of a fresh working
 % copy (step 7: the label-edits file still differs from the library''s).
 caseList(end+1,:) = {'TC-ON05-a', 'the last label edit''s picking points emptied (W027): the state without that edit', ...
-    {'paintFix1:trim:300'}, labelsFresh, 'damage:emptyFilter', ...
+    {'paintFix1:trim:300'}, namesFresh, 'damage:emptyFilter', ...
     fcn_INTERNAL_expect({fresh{1}, {D,D,D,D,D,'',U}}, 'Class', 'offNominal', 'Finding', 'ON05', 'FindingFile', 'Labels'), ...
     'ON05 (next to: the state without that edit); R7', true};
 caseList(end+1,:) = {'TC-ON05-b', 'the label edits put back', ...
     {'paintFix1:trim:300', 'damage:emptyFilter'}, {fresh{1}, {D,D,D,D,D,'',U}, 'offNominal', 'ON05'}, 'putBack', ...
-    fcn_INTERNAL_expect(labelsFresh), ...
-    'section 6.8 (nominal); TR02; R8', true};
+    fcn_INTERNAL_expect(namesFresh), ...
+    'section 6.8 (nominal); TR16 (the state after the trim paint); R8 and ruling RL9 (step 2 stays done)', true};
 
 % --- ON06: flips that match no face
 caseList(end+1,:) = {'TC-ON06-a', 'five saved flips that match no face of the mesh', ...
@@ -723,25 +912,19 @@ caseList(end+1,:) = {'TC-ON06-a', 'five saved flips that match no face of the me
     fcn_INTERNAL_expect({{P,'',H,H,H,H}, {D,O,O,D,D,'',U}}, 'Class', 'offNominal', 'Finding', 'ON06', 'FindingFile', 'Flips'), ...
     'ON06 (next to: Turn faces outward out of date); R4 (gate 2 is not worked out); R7; R8 (step 3: the flips changed)', true};
 
-% --- ON07: the lamp file and the labels disagree
-caseList(end+1,:) = {'TC-ON07-a', 'the lamp file names a lamp the labels do not give', ...
-    toGateTwo, bothGates, 'damage:lampRename', ...
-    fcn_INTERNAL_expect({{P,P,I,I,N,H}, {D,D,D,D,O,D,U}}, 'Class', 'offNominal', 'Finding', 'ON07', 'FindingFile', 'Lamps'), ...
-    'ON07 (next to: Wire the lamps out of date); R3 (gate 5 is implied only while step 5 is done); R7', true};
-caseList(end+1,:) = {'TC-ON07-b', 'the lamp file put back', ...
-    [toGateTwo, {'damage:lampRename'}], {{P,P,I,I,N,H}, {D,D,D,D,O,D,U}, 'offNominal', 'ON07'}, 'putBack', ...
-    fcn_INTERNAL_expect(bothGates), ...
-    'section 6.8 (nominal); R3; R8', true};
+% --- ON07 is withdrawn (ruling RL22): its cases are TC-TR09-c and
+% TC-TR09-d, above.
 
-% --- ON08 to ON10: nothing to press in today's windows.
-% (ON08: the repair table puts the folder next to "nothing to commit" on
-% the library's copy. So step 7 is done; the gates and the other steps
-% are those of the library copy as it was changed, which the Start does
-% not fix (the token does not say what was changed there): they are ''.)
+% --- ON08 to ON11: nothing to press in today's windows.
+% (ON08, ruling RL49: the finding changes no step's and no gate's word.
+% The state is the working copy's own; step 7 follows its fingerprints;
+% the finding locks the commit. Until that ruling the catalogue read the
+% repair table's "next to: nothing to commit on the library's copy" as
+% step 7 done and left the rest open.)
 caseList(end+1,:) = {'TC-ON08-a', 'the library copy changed after the working copy was made', ...
     {'gate1Yes', 'flips:1:10'}, flipsSaved, 'damage:libraryChanged', ...
     fcn_INTERNAL_expect(libraryNewer, 'Class', 'offNominal', 'Finding', 'ON08'), ...
-    'ON08 (next to: "nothing to commit" on the library''s copy)', false};
+    'ON08; ruling RL49 (no word changes: the state before, with the finding); RL7 and RL24 (off-nominal, with a repair; the commit is locked)', false};
 % (ON09: the state is the one the whole files give, which the Start fixes)
 caseList(end+1,:) = {'TC-ON09-a', 'the files of an interrupted build', ...
     toBuild, flipsChecked, 'damage:partBuilt', ...
@@ -751,6 +934,24 @@ caseList(end+1,:) = {'TC-ON10-a', 'the script does not replay saved flips, and a
     {'gate1Yes'}, gateOneYes, 'damage:scriptNoFlips', ...
     fcn_INTERNAL_expect({{P,'',H,H,H,H}, {D,'cannotStart','',D,D,'',U}}, 'Class', 'offNominal', 'Finding', 'ON10'), ...
     'ON10 (next to: Turn faces outward cannot start); R4; R7 (step 3: the rules do not say whether a build is out of date when step 2 cannot start)', false};
+% (ON11, ruling RL24: a working copy from before the start record
+% existed. Whether the library changed under it is then not known, so a
+% commit is refused; everything else goes on as in the nominal folder,
+% since the finding touches step 7 only. Every working copy that today's
+% window makes is such a copy.)
+caseList(end+1,:) = {'TC-ON11-a', 'the working copy has no start record: the same state, off-nominal', ...
+    {'gate1Yes'}, gateOneYes, 'damage:noStartRecord', ...
+    fcn_INTERNAL_expect(gateOneYes, 'Class', 'offNominal', 'Finding', 'ON11'), ...
+    'ON11 and ruling RL24 (off-nominal, correctable by a small question); R7', false};
+caseList(end+1,:) = {'TC-ON11-b', 'Save to the library asked for from a working copy with no start record, all six gates passed or implied', ...
+    [toBuild, {'build', 'approve', 'damage:noStartRecord'}], {approved{1}, approved{2}, 'offNominal', 'ON11'}, 'commit', ...
+    fcn_INTERNAL_expect({approved{1}, approved{2}, 'offNominal', 'ON11'}, 'FlagRefused', true, 'FilesKeep', allFiles, 'LibraryKeep', allFiles, 'JournalLines', 0), ...
+    'TR11 with ruling RL24 (the library is unchanged only when the comparison was made; not known means refused); ON11', false};
+caseList(end+1,:) = {'TC-ON11-c', 'Turn Faces Outward saved in a working copy with no start record: allowed', ...
+    {'gate1Yes', 'damage:noStartRecord'}, {gateOneYes{1}, gateOneYes{2}, 'offNominal', 'ON11'}, 'flips:1:20', ...
+    fcn_INTERNAL_expect({flipsSaved{1}, flipsSaved{2}, 'offNominal', 'ON11'}, 'FilesChange', {'Flips'}, 'FilesKeep', allButFlips, 'LibraryKeep', allFiles, ...
+    'JournalLines', 1, 'FilesExist', {'RestedOn'}), ...
+    'TR07; ruling RL24 (saves are allowed with finding ON11) and RL21 (a finding locks only the steps it touches); CG18 and RL30 (the flips save writes its rested-on record)', false};
 
 % --- ERR01: the parameters file missing
 caseList(end+1,:) = {'TC-ERR01-a', 'the parameters file taken away', ...
@@ -844,6 +1045,17 @@ caseList(end+1,:) = {'TC-ERR05-d', 'the answers file holds no answers variable',
 %   DF02 ... DF23   the lines of the design file's section 6.10 (DF22: an
 %               unreadable stage-1 cache stops the window with an error;
 %               DF23: a commit does not copy the journal file)
+%   DF24        (new on 2026-12-27, from the case builder; for the lead,
+%               who keeps section 6.10) after a label save that leaves
+%               the covers the same, today's window shows "Turn faces
+%               outward" out of date; intended: only a change of the
+%               covers does that (R8 as revised, ruling RL9)
+%   DF25        (new on 2026-12-27, from the case builder; for the lead)
+%               a working copy made by today's window holds no start
+%               record, no record of what the flips rest on and no build
+%               record, and making it writes no journal line; intended:
+%               all four, at TR01 and for every fresh copy (D020, D023,
+%               CG18, rulings RL6 and RL30). Such a copy is finding ON11
 %   W027        an edit with an empty filter picks every face
 %   NEW:...     anything else that is intended and not built today
 %
@@ -857,8 +1069,8 @@ notHeld = 'gates below a gate that is not passed read passed (implied), not held
 noLine = 'no journal line was written';
 notSaid = 'the window still shows marks, and nothing says a file is damaged or names it';
 seenList = {
-    'TC-TR01-a', 'differs', {'W002'}, notHeld
-    'TC-TR16-a', 'differs', {'W002'}, [notHeld '. The edit, the states of gate 1 and steps 2 and 3, and one journal line were as expected']
+    'TC-TR01-a', 'differs', {'W002', 'DF25'}, [notHeld '. DF25, not looked for in the run and read from the files today''s windows are known to write (the survey of section 6.8: no build record in any folder; the start record and the rested-on record are new with rulings CG18 and D023): the copy holds none of the three records, and no journal line was added']
+    'TC-TR16-a', 'differs', {'DF24', 'W002'}, ['DF24: after the trim paint step 2 read out of date (it was the expected word until ruling RL9; now step 2 is expected to stay done). ' notHeld '. The edit, the states of gate 1 and step 3, and one journal line were as expected']
     'TC-TR02-b', 'differs', {'W002'}, [notHeld '. Gate 1 went from failed to stale, as expected']
     'TC-TR16-b', 'differs', {'DF21', 'W002', 'NEW:journal'},'DF21: with gate 1 passed the button "Mark lamps and glass" is disabled (Enable off), so the painter did not open and nothing was saved; so no label edit and no journal line. Also W002'
     'TC-TR02-d', 'differs', {'DF21', 'W002', 'NEW:journal'}, 'DF21: with gate 1 passed the button "Mark lamps and glass" is disabled (Enable off), so the painter did not open; gate 1 stayed passed; no label edit and no journal line. Also W002'
@@ -884,7 +1096,7 @@ seenList = {
     'TC-TR11-b', 'differs', {'DF02', 'W002'}, 'DF02: the commit went through with gate 1 failed; the library''s answers file and journal changed. Also W002'
     'TC-TR11-c', 'differs', {'DF02', 'W002'}, 'DF02: with gate 2 stale and the build out of date, the commit started a build (221 s for both) and then committed: the library''s flips, mesh, answers, build record, journal and raw mesh changed. Also W002'
     'TC-TR12-a', 'differs', {'W002'}, notHeld
-    'TC-TR14-a', 'differs', {'W002'}, [notHeld '. One set-aside folder, its 54 files unchanged, as expected']
+    'TC-TR14-a', 'differs', {'W002', 'DF25'}, [notHeld '. One set-aside folder, its 54 files unchanged, as expected. DF25, not looked for in the run (as TC-TR01-a): the fresh copy holds none of the three records and no journal line of the set-aside (ruling RL30 found that today''s set-aside writes none)']
     'TC-TR15-a', 'differs', {'W002'}, [notHeld '. Nothing was written, as expected']
     'TC-FT01-a', 'differs', {'DF15', 'W002'}, 'DF15: gate 2''s question opened and its Yes was saved while gate 1 was stale. Also W002'
     'TC-FT01-b', 'differs', {'DF15', 'W002'}, 'DF15: gate 2''s question opened and its Yes was saved while gate 1 was failed. Also W002'
@@ -893,15 +1105,18 @@ seenList = {
     'TC-FT03-a', 'differs', {'W002'}, [notHeld '. Turn Faces Outward did not open and nothing was written, as expected']
     'TC-FT03-b', 'differs', {'W002'}, [notHeld '. Turn Faces Outward did not open and nothing was written, as expected']
     'TC-FT05-a', 'differs', {'DF10'}, ['DF10: ' notSaid '. The gate''s question did not open and nothing was written, as expected']
-    'TC-ON01-a', 'differs', {'DF16'}, 'DF16: with the cache gone, gate 2 read stale'
+    'TC-ON01-a', 'differs', {'DF16'}, 'DF16: with the cache gone, gate 2 read stale and gate 1 kept its mark (the editors used the built mesh); intended since rulings RL23 and RL28: neither gate has a state'
     'TC-ON01-b', 'startNotAsExpected', {'DF16'}, 'DF16: gate 2 was stale before the put-back (the cache was gone); after it, the expected state'
     'TC-ON01-c', 'differs', {'DF22'}, 'DF22: with the stage-1 cache unreadable, reading the window''s marks stopped with the error "Unable to read file ... cache\stage1_mesh.mat" (fcn_CarMesh3D_faceDirectionsMesh line 80)'
     'TC-ON04-a', 'differs', {'W002'}, [notHeld '. Gate 1 read stale, as expected']
-    'TC-ON05-a', 'differs', {'W027', 'DF08', 'W002'}, 'W027: every lamp vanished from the labels (step 5 out of date, steps 2 and 3 out of date); DF08: gate 1 read failed with a stale answer; nothing named the edit. Also W002'
-    'TC-ON05-b', 'startNotAsExpected', {'W027', 'DF08', 'W002'}, 'W027, DF08: the state before the put-back was the damaged one (gate 1 failed, steps 2, 3 and 5 out of date); after it, the expected state but for W002'
+    'TC-ON05-a', 'differs', {'W027', 'DF08', 'DF24', 'W002'}, 'W027: every lamp vanished from the labels (step 5 out of date, steps 2 and 3 out of date); DF08: gate 1 read failed with a stale answer; nothing named the edit. Also W002. DF24: before the damage, after the trim paint, step 2 read out of date (the state before was judged as expected in the run, when out of date was the expected word; not run again since ruling RL9)'
+    'TC-ON05-b', 'startNotAsExpected', {'W027', 'DF08', 'DF24', 'W002'}, 'W027, DF08: the state before the put-back was the damaged one (gate 1 failed, steps 2, 3 and 5 out of date); after it, the state expected until ruling RL9 but for W002: step 2 read out of date, which is now DF24'
+    'TC-TR17-a', 'not run', {}, 'no such step exists in today''s windows (decision D037): nothing to press'
+    'TC-TR17-b', 'not run', {}, 'no such step exists in today''s windows (decision D037): nothing to press'
+    'TC-TR17-c', 'not run', {}, 'no such step exists in today''s windows (decision D037): nothing to press'
     'TC-ON06-a', 'differs', {'DF19', 'W002'}, 'DF19: unmatched flips not said: with 5 flips that match no face, step 2 still read "Face flips saved". Also W002'
-    'TC-ON07-a', 'differs', {'W002'}, 'gate 6 read passed (implied) below gate 5, which was not checked; step 5 out of date naming both lamps, as expected'
-    'TC-ON07-b', 'differs', {'W002'}, 'before the put-back gate 6 read passed (implied) below gate 5; after it, the expected state'
+    'TC-TR09-c', 'differs', {'W002'}, '(run as TC-ON07-a) gate 6 read passed (implied) below gate 5, which was not checked; step 5 out of date naming both lamps, as expected'
+    'TC-TR09-d', 'differs', {'W002'}, '(run as TC-ON07-b) before the put-back gate 6 read passed (implied) below gate 5; after it, the expected state'
     'TC-ERR01-a', 'differs', {'DF10'}, 'DF10: the status said only "Changed since the last build: the parameters"; nothing said the file is missing'
     'TC-ERR01-b', 'differs', {'DF10'}, 'DF10, before the put-back only; after it, the expected state'
     'TC-ERR02-a', 'differs', {'DF10', 'W002'}, 'DF10: the build read out of date and gate 2 stale; nothing said the raw mesh is missing. Also W002'
@@ -998,12 +1213,16 @@ end % Ends main function
 
 %% fcn_INTERNAL_state
 function state = fcn_INTERNAL_state(stateList)
-% A state as a structure, from {gates, steps} or {gates, steps, class,
-% finding}; the class is 'nominal' when it is not given
-state = struct('Gates', stateList(1), 'Steps', stateList(2), 'Class', 'nominal', 'Finding', '');
+% A state as a structure, from {gates, steps}, {gates, steps, class,
+% finding} or {gates, steps, class, finding, notice}; the class is
+% 'nominal' when it is not given, and there is no notice
+state = struct('Gates', stateList(1), 'Steps', stateList(2), 'Class', 'nominal', 'Finding', '', 'Notice', '');
 if numel(stateList) > 2
     state.Class = stateList{3};
     state.Finding = stateList{4};
+end
+if numel(stateList) > 4
+    state.Notice = stateList{5};
 end
 end % Ends fcn_INTERNAL_state
 
@@ -1016,7 +1235,7 @@ function expected = fcn_INTERNAL_expect(stateList, varargin)
 % JournalLines, so that the two cannot disagree.
 state = fcn_INTERNAL_state(stateList);
 expected = struct('FlagRefused', false, 'Gates', {state.Gates}, 'Steps', {state.Steps}, ...
-    'Class', state.Class, 'Finding', state.Finding, 'FindingFile', '', ...
+    'Class', state.Class, 'Finding', state.Finding, 'Notice', state.Notice, 'FindingFile', '', 'FilesExist', {{}}, ...
     'FilesChange', {{}}, 'FilesKeep', {{}}, 'LibraryChange', {{}}, 'LibraryKeep', {{}}, 'JournalLines', NaN, ...
     'NumSetAside', NaN, 'FlagSetAsideUnchanged', false, 'FlagApprovalRestedOn', false, 'KeptInVersions', {{}});
 for ithPair = 1:2:numel(varargin)
