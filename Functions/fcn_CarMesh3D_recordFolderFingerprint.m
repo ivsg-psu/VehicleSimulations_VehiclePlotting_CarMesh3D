@@ -28,7 +28,10 @@ function [folderFingerprint, info] = fcn_CarMesh3D_recordFolderFingerprint(folde
 %   - the build log: every file named buildLog.txt;
 %   - the start record, workingCopyStart_<ID>.mat, directly in the folder
 %     (it belongs to the working copy and never reaches the library:
-%     decision D023, contract point CG27).
+%     decision D023, contract point CG27);
+%   - everything in the folder removedAtCommit\ (files a commit took out
+%     of the library, moved there by fcn_CarMesh3D_recordFolder in place
+%     of being deleted: ruling RL59).
 % The first three are what fcn_CarMesh3D_main's commit leaves out today
 % (its fcn_INTERNAL_changedFiles).
 %
@@ -163,6 +166,11 @@ function [folderFingerprint, info] = fcn_CarMesh3D_recordFolderFingerprint(folde
 %   %   % ruling RL34 of its section 11.9. The listing of a folder and the
 %   %   % list of what a commit leaves out moved here from
 %   %   % fcn_CarMesh3D_recordFolderCompare, which now calls this function
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_recordFolderFingerprint
+%   % * The folder removedAtCommit added to what is left out (drafted
+%   %   % with Claude; ruling RL59, for fcn_CarMesh3D_recordFolder)
 
 % TO-DO:
 %
@@ -239,7 +247,11 @@ skipRules = { ...
     'inFolder',   'cache'; ...
     'nameStarts', 'meshHistory_'; ...
     'named',      'buildLog.txt'; ...
-    'atTop',      'workingCopyStart_%s.mat'};
+    'atTop',      'workingCopyStart_%s.mat'; ...
+    'inFolder',   'removedAtCommit'};
+% (the fifth: where fcn_CarMesh3D_recordFolder's 'sync' moves a file
+% that a commit takes out of the library, in place of deleting it; that
+% function checks that its folder's name is on this list. Ruling RL59.)
 % End of EDIT HERE
 skipRules(:, 2) = cellfun(@(name) sprintf(name, vehicleID), skipRules(:, 2), 'UniformOutput', false);
 

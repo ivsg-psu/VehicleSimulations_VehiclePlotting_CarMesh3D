@@ -120,7 +120,7 @@ assert(islogical(info.FlagByFingerprint) && info.FlagByFingerprint && ischar(inf
 assert(info.ChunkBytes == 4 * 1024 * 1024);
 assert(strcmp(info.ID, vehicleID) && strcmpi(info.Folder, workFolder) && strcmpi(info.LibraryFolder, libraryFolder));
 % (the rules of what is left out)
-assert(isequal(info.SkipRules, {'inFolder', 'cache'; 'nameStarts', 'meshHistory_'; 'named', 'buildLog.txt'; 'atTop', startName}));
+assert(isequal(info.SkipRules, {'inFolder', 'cache'; 'nameStarts', 'meshHistory_'; 'named', 'buildLog.txt'; 'atTop', startName; 'inFolder', 'removedAtCommit'}));
 % (the same as the main window's rule, restated)
 assert(isempty(fcn_INTERNAL_mainChangedFiles(workFolder, libraryFolder)));
 % (the function wrote, changed and removed no file, in either folder)

@@ -107,7 +107,7 @@ allNames = fcn_INTERNAL_listRelative(firstFolder);
 assert(isequal(sort([info.FilesOnDisk, info.SkippedOnDisk]), sort(allNames)));
 assert(ismember(journalName, info.SkippedOnDisk) && ismember(fullfile('cache', 'stage1_mesh.mat'), info.SkippedOnDisk));
 assert(isequal(info.Skipped, lower(strrep(info.SkippedOnDisk, '\', '/'))) && issorted(info.Skipped));
-assert(isequal(info.SkipRules, {'inFolder', 'cache'; 'nameStarts', 'meshHistory_'; 'named', 'buildLog.txt'; 'atTop', startName}));
+assert(isequal(info.SkipRules, {'inFolder', 'cache'; 'nameStarts', 'meshHistory_'; 'named', 'buildLog.txt'; 'atTop', startName; 'inFolder', 'removedAtCommit'}));
 % (the six watched files are taken by their value fingerprint, the rest
 % by the fingerprint of their bytes)
 watchedFingerprints = fcn_CarMesh3D_recordFingerprints(firstFolder);
@@ -327,8 +327,11 @@ fcn_INTERNAL_writeBytes(fullfile(firstFolder, 'cache', 'deeper', 'addedCache.txt
 fcn_INTERNAL_writeBytes(fullfile(firstFolder, 'buildLog.txt'), uint8('a build log'));
 fcn_INTERNAL_writeBytes(fullfile(firstFolder, 'checks', 'buildLog.txt'), uint8('a build log in a subfolder'));
 fcn_INTERNAL_writeBytes(fullfile(firstFolder, startName), uint8('stands in for the start record'));
+% (and a file a commit moved aside, in removedAtCommit: ruling RL59)
+mkdir(fullfile(firstFolder, 'removedAtCommit', '20311231_235959'));
+fcn_INTERNAL_writeBytes(fullfile(firstFolder, 'removedAtCommit', '20311231_235959', 'oldFile.txt'), uint8('moved aside at a commit'));
 leftOutNames = {journalName, fullfile('cache', 'addedCache.mat'), fullfile('cache', 'deeper', 'addedCache.txt'), 'buildLog.txt', ...
-    fullfile('checks', 'buildLog.txt'), startName};
+    fullfile('checks', 'buildLog.txt'), startName, fullfile('removedAtCommit', '20311231_235959', 'oldFile.txt')};
 [leftOut, leftOutInfo] = fcn_CarMesh3D_recordFolderFingerprint(firstFolder);
 assert(isequal(leftOut, folderFingerprint) && isequal(leftOutInfo.Files, info.Files) && leftOutInfo.FlagComplete);
 assert(all(ismember(leftOutNames, leftOutInfo.SkippedOnDisk)) && all(ismember(lower(strrep(leftOutNames, '\', '/')), leftOutInfo.Skipped)));
