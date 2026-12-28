@@ -9,9 +9,11 @@
 % unless the folder and the Target given start with tempdir's canonical
 % path (or the call is one that must be refused before the disk is
 % touched). The real vehicle's folder is only copied from by
-% fcn_CarMesh3D_makeDemoCopy. The ONLY folder sent to the Recycle Bin is
-% a small one this test makes itself. The test folder is left there and
-% its path is printed.
+% fcn_CarMesh3D_makeDemoCopy. The ONLY folders sent to the Recycle Bin
+% (or tried to be) are two small ones this test makes itself. The one
+% call with a path outside tempdir is a made-up network path, which must
+% be refused by its text. The test folder is left there and its path is
+% printed.
 %
 % No code of today can be compared with: the main window copies and
 % removes folders inside its own nested functions.
@@ -21,15 +23,19 @@
 % 2026_12_28 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_recordFolder
 %   % * First write (drafted with Claude)
+%   % * After a review (drafted with Claude): a folder of vehicles refused,
+%   %   % a locked file for 'recycle' and for 'sync', a network path
 
 % TO-DO:
 %
 % 2026_12_28 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_recordFolder
-%   % * Not tested: a copy or a move that fails part-way (it needs a
-%   %   % file that cannot be written); the bin refusing a file; whether
-%   %   % the recycled files are really in the Recycle Bin (the bin is
-%   %   % not looked into)
+%   % * Not tested: a 'copy' or a move aside that fails part-way; a folder
+%   %   % that cannot be made; a drive with no Recycle Bin folder; a file
+%   %   % over the bin's limit and a bin set to remove at once (the
+%   %   % function cannot see either); whether the recycled files are
+%   %   % really in the Recycle Bin (the bin is not looked into); a
+%   %   % junction or link inside a folder
 
 %% Set up the workspace
 close all;
@@ -298,10 +304,13 @@ mkdir(fullfile(binFolder, 'sub', 'deeper'));
 fcn_INTERNAL_writeBytes(fullfile(binFolder, 'one.txt'), uint8('one'));
 fcn_INTERNAL_writeBytes(fullfile(binFolder, 'sub', 'two.txt'), uint8('two2'));
 fcn_INTERNAL_writeBytes(fullfile(binFolder, 'sub', 'deeper', 'three.txt'), uint8('three'));
+% (one watched file, so that it is taken for a vehicle's folder)
+binScript = 'script_CarMesh3D_vehicle_2031_Test_ToTheBin.m';
+fcn_INTERNAL_writeBytes(fullfile(binFolder, binScript), uint8('% x'));
 % (a dry run: it lists the files, and the folder is still there)
 before = fcn_INTERNAL_snapshot(testRoot);
 [dryResult, dryInfo] = fcn_INTERNAL_call(canonicalTemp, 'recycle', binFolder, 'FlagDryRun', true);
-assert(dryResult && ~dryInfo.FlagDone && numel(dryInfo.FilesMovedAside) == 3 && dryInfo.NumBytes == 12 && isempty(dryInfo.Target));
+assert(dryResult && ~dryInfo.FlagDone && numel(dryInfo.FilesMovedAside) == 4 && dryInfo.NumBytes == 15 && isempty(dryInfo.Target));
 assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))) && isfolder(binFolder));
 % (a Target is not taken)
 fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'recycle', binFolder, 'Target', fullfile(testRoot, 'toTheBin', 'other'));
@@ -310,13 +319,14 @@ assert(isfolder(binFolder));
 [binResult, binInfo] = fcn_INTERNAL_call(canonicalTemp, 'recycle', binFolder);
 assert(binResult && binInfo.FlagDone && binInfo.FlagVerified && isempty(binInfo.Refused), 'Recycle was refused: %s', binInfo.Refused);
 assert(~isfolder(binFolder) && isfolder(fullfile(testRoot, 'toTheBin')));
-assert(numel(binInfo.FilesMovedAside) == 3 && binInfo.NumBytes == 12);
+assert(numel(binInfo.FilesMovedAside) == 4 && binInfo.NumBytes == 15);
 assert(strcmp(recycle, recycleBefore));
 % (nothing else of the test folder changed)
 after = fcn_INTERNAL_snapshot(testRoot);
 assert(isequal(fcn_INTERNAL_changedFiles(before, after), sort({fullfile('toTheBin', '2031_Test_ToTheBin', 'one.txt'), ...
+    fullfile('toTheBin', '2031_Test_ToTheBin', binScript), ...
     fullfile('toTheBin', '2031_Test_ToTheBin', 'sub', 'two.txt'), fullfile('toTheBin', '2031_Test_ToTheBin', 'sub', 'deeper', 'three.txt')})));
-fprintf(1, '  Recycled a folder of 3 files made by this test; MATLAB''s recycle state before and after: %s, %s\n', recycleBefore, recycle);
+fprintf(1, '  Recycled a folder of 4 files made by this test; MATLAB''s recycle state before and after: %s, %s\n', recycleBefore, recycle);
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% TEST case: the guards against a wrong path
@@ -365,6 +375,83 @@ fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'rename', workFold
 % (none of these wrote anything)
 assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
 assert(~isfolder(fullfile(testRoot, 'noSuchFolder')) && ~isfolder(work3Folder) && ~isfolder([workFolder '_x']));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: a folder of vehicles is not taken for a vehicle's folder
+figNum = 20007;
+fprintf(1,'Figure %.0f: TEST case: a stand-in Data folder is refused\n', figNum);
+% (a stand-in "Data" folder holding two vehicle folders)
+dataFolder = fullfile(testRoot, 'standIn', 'Data');
+for name = {'2031_A_Car', '2031_B_Car'}
+    mkdir(fullfile(dataFolder, name{1}));
+    fcn_INTERNAL_writeBytes(fullfile(dataFolder, name{1}, ['script_CarMesh3D_vehicle_' name{1} '.m']), uint8('% x'));
+end
+mkdir(fullfile(testRoot, 'standInCopy'));
+before = fcn_INTERNAL_snapshot(testRoot);
+fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'recycle', dataFolder);
+fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'recycle', dataFolder, 'FlagDryRun', true);
+fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'rename', dataFolder, 'Target', [dataFolder '_aside']);
+fcn_INTERNAL_assertError(canonicalTemp, 'CarMesh3D:badInput', 'copy', dataFolder, 'Target', fullfile(testRoot, 'standInCopy', 'Data'));
+assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
+assert(isfolder(fullfile(dataFolder, '2031_A_Car')) && isfolder(fullfile(dataFolder, '2031_B_Car')));
+assert(~isfolder([dataFolder '_aside']) && ~isfolder(fullfile(testRoot, 'standInCopy', 'Data')));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: recycle with one file held locked
+figNum = 20008;
+fprintf(1,'Figure %.0f: TEST case: recycle, a file locked\n', figNum);
+lockedFolder = fullfile(testRoot, 'toTheBin', '2031_Test_Locked');
+mkdir(lockedFolder);
+lockedNames = {'a_first.txt', 'm_locked.txt', 'script_CarMesh3D_vehicle_2031_Test_Locked.m'};
+for name = lockedNames
+    fcn_INTERNAL_writeBytes(fullfile(lockedFolder, name{1}), uint8(name{1}));
+end
+stateBefore = recycle;
+[lockedResult, lockedInfo] = fcn_INTERNAL_callWhileLocked(canonicalTemp, fullfile(lockedFolder, 'm_locked.txt'), 'recycle', lockedFolder);
+assert(~lockedResult && ~lockedInfo.FlagDone && ~lockedInfo.FlagVerified && contains(lockedInfo.Refused, 'm_locked.txt'));
+assert(strcmp(recycle, stateBefore));
+% (the files said to be sent are gone, every other one is still there)
+assert(isfolder(lockedFolder) && ~ismember('m_locked.txt', lockedInfo.FilesMovedAside));
+assert(isequal(sort([lockedInfo.FilesMovedAside, fcn_INTERNAL_listRelative(lockedFolder)]), sort(lockedNames)));
+assert(lockedInfo.NumBytes == sum(cellfun(@numel, lockedInfo.FilesMovedAside)));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: sync that fails part-way, then completes
+figNum = 20009;
+fprintf(1,'Figure %.0f: TEST case: sync, a file of Target that cannot be written\n', figNum);
+partLibrary = fullfile(testRoot, 'partLibrary', vehicleID);
+partWork = fullfile(testRoot, 'partWork', vehicleID);
+mkdir(fileparts(partLibrary));
+mkdir(fileparts(partWork));
+assert(fcn_INTERNAL_call(canonicalTemp, 'copy', libraryFolder, 'Target', partLibrary));
+assert(fcn_INTERNAL_call(canonicalTemp, 'copy', libraryFolder, 'Target', partWork));
+% (two changed files, copied in this order, and one removed file)
+for name = {'a_first.txt', 'b_locked.txt'}
+    fcn_INTERNAL_writeBytes(fullfile(partLibrary, name{1}), uint8('old'));
+    fcn_INTERNAL_writeBytes(fullfile(partWork, name{1}), uint8(['new ' name{1}]));
+end
+movefile(fullfile(partWork, outlineName), fullfile(setAsideFolder, ['part_' outlineName]));
+% (a shared lock: the file can be read, so it is compared, and cannot be
+% written)
+[partResult, partInfo] = fcn_INTERNAL_callWhileReadOnlyLocked(canonicalTemp, fullfile(partLibrary, 'b_locked.txt'), 'sync', partWork, 'Target', partLibrary);
+assert(~partResult && ~partInfo.FlagDone && contains(partInfo.Refused, 'could not be copied'), 'Refused: %s', partInfo.Refused);
+assert(isequal(partInfo.FilesCopied, {'a_first.txt'}) && partInfo.NumBytes == numel('new a_first.txt'));
+assert(isequal(partInfo.FilesMovedAside, {outlineName}) && isfile(fullfile(partInfo.AsideFolder, outlineName)) && ~isfile(fullfile(partLibrary, outlineName)));
+% (unlocked and run again: it completes)
+[againResult, againInfo] = fcn_INTERNAL_call(canonicalTemp, 'sync', partWork, 'Target', partLibrary);
+assert(againResult && againInfo.FlagDone && againInfo.FlagVerified && isequal(againInfo.FilesCopied, {'b_locked.txt'}));
+assert(againInfo.NumBytes == numel('new b_locked.txt'));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: recycle of a network path is refused by its text
+figNum = 20010;
+fprintf(1,'Figure %.0f: TEST case: recycle, a network path\n', figNum);
+before = fcn_INTERNAL_snapshot(testRoot);
+% (a made-up server: called directly, since it is not under tempdir)
+[netResult, netInfo] = fcn_CarMesh3D_recordFolder('recycle', '\\noSuchServer_CarMesh3D\share\a\b\c');
+assert(~netResult && ~netInfo.FlagDone && contains(netInfo.Refused, 'UNC') && isempty(netInfo.FilesMovedAside));
+assert(isequal(fieldnames(netInfo)', infoNames) && strcmp(recycle, recycleBefore));
+assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests
@@ -483,6 +570,18 @@ heldLock = heldChannel.lock();
 letGo = onCleanup(@() fcn_INTERNAL_letGo(heldLock, heldChannel, heldFile));
 [result, info] = fcn_INTERNAL_call(canonicalTemp, operation, folder, varargin{:});
 end % Ends fcn_INTERNAL_callWhileLocked
+
+%% fcn_INTERNAL_callWhileReadOnlyLocked
+function [result, info] = fcn_INTERNAL_callWhileReadOnlyLocked(canonicalTemp, lockedFile, operation, folder, varargin)
+% As fcn_INTERNAL_callWhileLocked, with a SHARED lock: on Windows others
+% may still read the file, and cannot write it
+assert(startsWith(lower(lockedFile), [canonicalTemp filesep]), 'Not a file under tempdir: STOP.');
+heldFile = java.io.RandomAccessFile(lockedFile, 'r');
+heldChannel = heldFile.getChannel();
+heldLock = heldChannel.lock(0, intmax('int64'), true);
+letGo = onCleanup(@() fcn_INTERNAL_letGo(heldLock, heldChannel, heldFile));
+[result, info] = fcn_INTERNAL_call(canonicalTemp, operation, folder, varargin{:});
+end % Ends fcn_INTERNAL_callWhileReadOnlyLocked
 
 %% fcn_INTERNAL_letGo
 function fcn_INTERNAL_letGo(heldLock, heldChannel, heldFile)

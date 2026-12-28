@@ -72,24 +72,44 @@ function [result, info] = fcn_CarMesh3D_recordFolder(operation, folder, options)
 % only in Target's carried folder is moved aside like any other.
 %
 % GUARDS AGAINST A WRONG PATH (each an error, CarMesh3D:badInput, in
-% every mode, before anything is read or written): an operation that is
-% not one of the four; a folder or Target that is a drive's root or whose
-% full path has fewer than three parts (C:\a\b has three); one folder
-% inside the other, or the two the same; for 'copy' and 'sync', two
-% folders of different names (the vehicle's ID); for 'rename', a Target
-% in another parent folder or whose name does not begin with the
-% folder's name; a Target missing where one is needed, or given for
-% 'recycle'; a CarryToo name that is not a left-out folder of the shared
-% list. A folder that must exist and does not is CarMesh3D:noFolder (the
-% folder, always; Target, for 'sync').
+% every mode, before anything is written): an operation that is not one
+% of the four; a folder or Target that is a drive's root or whose full
+% path has fewer than three parts (C:\a\b has three); one folder inside
+% the other, or the two the same; for 'copy' and 'sync', two folders of
+% different names (the vehicle's ID); for 'rename', a Target in another
+% parent folder or whose name does not begin with the folder's name; a
+% Target missing where one is needed, or given for 'recycle'; in EVERY
+% operation, a folder that does not itself (subfolders do not count) hold
+% at least one of its own watched files (those of
+% fcn_CarMesh3D_recordFingerprints, named for the folder's name), so that
+% a folder of vehicles, such as Data, is never taken for a vehicle's (a
+% set-aside folder, whose files still carry the name it had before, is
+% refused too); a CarryToo name that is not a left-out folder of the
+% shared list. The last two need the folder's listing, which reads the
+% watched files; the others are made before any file is read. A folder
+% that must exist and does not is CarMesh3D:noFolder (the folder, always;
+% Target, for 'sync').
 %
 % REFUSALS (not errors: info.Refused says why, result is false, and
 % NOTHING was written unless the text says what was): a Target that
 % holds files, or whose parent is missing ('copy'); a Target that exists
 % ('rename'); a file that cannot be read on either side; a folder
-% fingerprint that is not complete; a copy or move that failed (what
-% was done before it stays); a verification that failed (everything
-% stays); the bin not taking a file.
+% fingerprint that is not complete; a folder that could not be made, or a
+% copy or move that failed (what was done before it stays); a
+% verification that failed (everything stays); the bin not taking a file;
+% for 'recycle', a folder on a network (UNC) path, or on a drive with no
+% folder <drive>:\$Recycle.Bin. NOTHING IS ROLLED BACK: a refused 'sync'
+% can leave Target mixed (some files moved aside, some copied, the rest
+% as they were), and the caller must report it.
+%
+% WHAT IS NOT KEPT, AND WHAT IS NOT CHECKED:
+%   - 'sync' copies a changed file OVER Target's file: Target's old
+%     version of it is kept nowhere by this function (only the files a
+%     commit removes are moved aside).
+%   - 'recycle': a file larger than the Recycle Bin's limit, and any file
+%     when the bin is set to "remove files immediately", is removed for
+%     good by Windows, and code cannot see either.
+%   - a junction or link inside the folder is not detected.
 %
 % FORMAT:
 %
@@ -138,13 +158,15 @@ function [result, info] = fcn_CarMesh3D_recordFolder(operation, folder, options)
 %           FilesMovedAside: for 'sync', the files of Target moved
 %               aside, as paths inside Target; for 'recycle', the files
 %               sent to the bin, as paths inside the folder; 1 x N cell
-%           NumBytes: the bytes of the files copied (for 'recycle', of
-%               the files sent to the bin; 0 for 'rename')
+%           NumBytes: the bytes of the files copied (after a failure
+%               part-way, of those actually copied; for 'recycle', of the
+%               files sent to the bin; 0 for 'rename')
 %           FlagVerified: true when the check after the operation held:
 %               equal and complete folder fingerprints and, for carried
 %               folders, equal bytes ('copy', 'sync'); the folder under
 %               its new name and not its old ('rename'); the folder
-%               gone ('recycle'). False in a dry run.
+%               gone ('recycle': that it is gone, NOT that its files are
+%               in the bin). False in a dry run.
 %           FlagDryRun: as given
 %           AsideFolder: for 'sync', the folder inside Target the files
 %               were moved to ('' when none was)
@@ -174,6 +196,12 @@ function [result, info] = fcn_CarMesh3D_recordFolder(operation, folder, options)
 % - In fcn_CarMesh3D_recordFolder
 %   % * First write (drafted with Claude): layer 1 of the process design,
 %   %   % rulings RL59 and RL68 of its section 11.9 (contract point CG5)
+%   % * After a review (drafted with Claude): every operation refuses a
+%   %   % folder holding none of its watched files; 'recycle' refuses a
+%   %   % network path and a drive with no Recycle Bin folder; NumBytes
+%   %   % after a part-way failure counts what was copied; a failed mkdir
+%   %   % is a refusal; CarryToo is checked before the folder is
+%   %   % fingerprinted
 
 % TO-DO:
 %
@@ -260,6 +288,19 @@ end
 fcn_INTERNAL_checkText(folder, minPathParts, 'folder');
 fcn_INTERNAL_checkText(options.Target, minPathParts, 'Target');
 
+% 'recycle' of a network (UNC) path is refused here, by its text, before
+% anything is asked of the server
+if strcmp(operation, 'recycle') && fcn_INTERNAL_isNetworkPath(folder) && ...
+        (isempty(options.Target) || (isstring(options.Target) && isscalar(options.Target) && strlength(options.Target) == 0))
+    info = fcn_INTERNAL_newInfo(operation, regexprep(char(folder), '[\\/]+$', ''), '', flagDryRun);
+    info.Refused = fcn_INTERNAL_noBinText('it is on a network (UNC) path');
+    result = false;
+    if flag_do_debug
+        fprintf(1,'ENDING function: %s, in file: %s\n\n',st(1).name,st(1).file);
+    end
+    return;
+end
+
 % The folder: it must exist, and be deep enough to be a vehicle's
 [folder, vehicleID] = fcn_INTERNAL_folderAndID(folder);
 folder = fcn_INTERNAL_fullPath(folder);
@@ -310,11 +351,18 @@ else
     target = '';
 end
 
+% A vehicle's folder holds at least one of its own watched files: this
+% keeps a folder of vehicles (such as Data) from being taken for one
+[~, listed] = fcn_CarMesh3D_recordFolderFingerprint(folder, FlagListOnly=true, FigNum=-1);
+if ~(listed.Watched.FlagRead && any(structfun(@(flag) flag, listed.Watched.Exists)))
+    error('CarMesh3D:badInput', 'The folder "%s" holds none of the watched files of a vehicle named "%s": it is not taken for a vehicle''s folder. Refused.', folder, vehicleID);
+end
+% (the CarryToo names, checked before the folder is fingerprinted)
+fcn_INTERNAL_carriedFiles(listed, carryToo, asideFolderName);
+
 %% Main code starts here
 
-info = struct('Operation', operation, 'Folder', folder, 'Target', target, 'FlagDone', false, 'Refused', '', ...
-    'FilesCopied', {cell(1, 0)}, 'FilesMovedAside', {cell(1, 0)}, 'NumBytes', 0, 'FlagVerified', false, ...
-    'FlagDryRun', flagDryRun, 'AsideFolder', '', 'Fingerprint', '', 'Planned', '');
+info = fcn_INTERNAL_newInfo(operation, folder, target, flagDryRun);
 
 switch operation
     case 'copy'
@@ -395,10 +443,16 @@ end
 if ~flagCopied
     info.Refused = sprintf('%s. %d of %d files were copied and are left in place.', problem, numCopied, numel(files));
     info.FilesCopied = files(1:numCopied);
+    info.NumBytes = fcn_INTERNAL_totalBytes(folder, info.FilesCopied);
     return;
 end
 if ~isfolder(target)
-    mkdir(target);   % (a folder with no carried file: its copy is an empty folder)
+    % (a folder with no carried file: its copy is an empty folder)
+    [flagMade, message] = mkdir(target);
+    if ~flagMade
+        info.Refused = sprintf('Target could not be made (%s): nothing was copied.', message);
+        return;
+    end
 end
 
 % Verify: the same folder fingerprint, complete; the carried-too files by
@@ -482,7 +536,15 @@ if ~isempty(toMoveAside)
     for ith_file = 1:numel(toMoveAside)
         newPlace = fullfile(asideFolder, toMoveAside{ith_file});
         if ~isfolder(fileparts(newPlace))
-            mkdir(fileparts(newPlace));
+            [flagMade, message] = mkdir(fileparts(newPlace));
+            if ~flagMade
+                info.Refused = sprintf('The folder to move %s aside into could not be made (%s). %d files were moved aside before it and stay there; no file was copied.', ...
+                    toMoveAside{ith_file}, message, ith_file - 1);
+                info.FilesMovedAside = toMoveAside(1:ith_file - 1);
+                info.FilesCopied = cell(1, 0);
+                info.NumBytes = 0;
+                return;
+            end
         end
         [flagMoved, message] = movefile(fullfile(target, toMoveAside{ith_file}), newPlace);
         if ~flagMoved || isfile(fullfile(target, toMoveAside{ith_file})) || ~isfile(newPlace)
@@ -501,6 +563,7 @@ end
 if ~flagCopied
     info.Refused = sprintf('%s. %d of %d files were copied and are left in place.', problem, numCopied, numel(toCopy));
     info.FilesCopied = toCopy(1:numCopied);
+    info.NumBytes = fcn_INTERNAL_totalBytes(folder, info.FilesCopied);
     return;
 end
 
@@ -557,6 +620,18 @@ for ith_file = 1:numel(fileListing)
     files{ith_file} = fullName(numel(folder) + 2:end);
 end
 info.Planned = sprintf('Send the %d files of %s to the Recycle Bin, and remove its emptied folders.', numel(files), folder);
+
+% Where Windows has no Recycle Bin, delete removes a file for good: refuse
+% before anything is sent (see the header for what cannot be checked)
+drive = regexp(folder, '^[A-Za-z]:', 'match', 'once');
+if fcn_INTERNAL_isNetworkPath(folder)
+    info.Refused = fcn_INTERNAL_noBinText('it is on a network (UNC) path');
+elseif isempty(drive) || ~isfolder([drive '\$Recycle.Bin'])
+    info.Refused = fcn_INTERNAL_noBinText('its drive has no Recycle Bin folder');
+end
+if ~isempty(info.Refused)
+    return;
+end
 if info.FlagDryRun
     info.FilesMovedAside = files;
     info.NumBytes = sum([fileListing.bytes]);
@@ -618,6 +693,28 @@ if ~info.FlagVerified
 end
 info.FlagDone = true;
 end % Ends fcn_INTERNAL_recycle
+
+%% fcn_INTERNAL_newInfo
+function info = fcn_INTERNAL_newInfo(operation, folder, target, flagDryRun)
+% The info structure before anything is done
+info = struct('Operation', operation, 'Folder', folder, 'Target', target, 'FlagDone', false, 'Refused', '', ...
+    'FilesCopied', {cell(1, 0)}, 'FilesMovedAside', {cell(1, 0)}, 'NumBytes', 0, 'FlagVerified', false, ...
+    'FlagDryRun', flagDryRun, 'AsideFolder', '', 'Fingerprint', '', 'Planned', '');
+end % Ends fcn_INTERNAL_newInfo
+
+%% fcn_INTERNAL_isNetworkPath
+function flagNetwork = fcn_INTERNAL_isNetworkPath(pathText)
+% True when the path, as written, starts with two slashes (\\server\share).
+% Nothing on the disk or the network is asked.
+flagNetwork = (ischar(pathText) || (isstring(pathText) && isscalar(pathText))) ...
+    && ~isempty(regexp(char(pathText), '^[\\/]{2}', 'once'));
+end % Ends fcn_INTERNAL_isNetworkPath
+
+%% fcn_INTERNAL_noBinText
+function text = fcn_INTERNAL_noBinText(why)
+% The reason a 'recycle' is refused before anything is sent
+text = sprintf('The folder cannot be sent to the Recycle Bin (%s): its files would be removed for good. It is left where it is.', why);
+end % Ends fcn_INTERNAL_noBinText
 
 %% fcn_INTERNAL_carriedFiles
 function carriedFiles = fcn_INTERNAL_carriedFiles(listInfo, carryToo, asideFolderName)
