@@ -18,6 +18,9 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_recordJournal
 %   % * First write (drafted with Claude)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_recordJournal
+%   % * Added the cases of CarryFrom (drafted with Claude)
 
 % TO-DO:
 %
@@ -265,6 +268,42 @@ fclose(fileID);
 assert(height(fcn_CarMesh3D_recordJournal(blankFolder)) == 0);
 blankWrite = fcn_CarMesh3D_recordJournal(blankFolder, Action='note', Who='TST');
 assert(height(blankWrite) == 1 && isequal(fcn_CarMesh3D_recordJournal(blankFolder), blankWrite));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: another folder's journal is carried in: only the lines not held, in order
+figNum = 20007;
+fprintf(1,'Figure %.0f: TEST case: carrying a journal\n', figNum);
+toFolder = fullfile(testRoot, 'carryTo', vehicleID);
+fromFolder = fullfile(testRoot, 'carryFrom', vehicleID);
+mkdir(toFolder);
+mkdir(fromFolder);
+fcn_CarMesh3D_recordJournal(toFolder, Action='shared', Who='TST');
+copyfile(fullfile(toFolder, sprintf('meshHistory_%s.csv', vehicleID)), fromFolder);
+fcn_CarMesh3D_recordJournal(toFolder, Action='only here', Who='TST');
+fcn_CarMesh3D_recordJournal(fromFolder, Action='first there', Who='TST');
+sourceLines = fcn_CarMesh3D_recordJournal(fromFolder, Action='second there', Who='TST');
+destinationLines = fcn_CarMesh3D_recordJournal(toFolder);
+before = fcn_INTERNAL_snapshot(testRoot);
+[carried, carryInfo] = fcn_CarMesh3D_recordJournal(toFolder, CarryFrom=fromFolder);
+after = fcn_INTERNAL_snapshot(testRoot);
+assert(carryInfo.FlagWritten && carryInfo.Readable && carryInfo.SourceReadable && carryInfo.NumCarried == 2);
+assert(isequal(carryInfo.CarriedLines, sourceLines(2:3, :)));
+assert(isequal(carried, [destinationLines; sourceLines(2:3, :)]) && isequal(fcn_CarMesh3D_recordJournal(toFolder), carried));
+% (only the destination's journal changed)
+assert(isequal(fcn_INTERNAL_changedFiles(before, after), {fullfile('carryTo', journalName)}));
+% (again: nothing left to carry, nothing written)
+[~, carryInfo] = fcn_CarMesh3D_recordJournal(toFolder, CarryFrom=fromFolder, FigNum=-1);
+assert(~carryInfo.FlagWritten && carryInfo.NumCarried == 0);
+assert(isempty(fcn_INTERNAL_changedFiles(after, fcn_INTERNAL_snapshot(testRoot))));
+% (a journal that cannot be read, on either side: nothing written, reported)
+warningState = warning('off', 'CarMesh3D:journalUnreadable');
+cleanupWarning = onCleanup(@() warning(warningState));
+[~, fromJunkInfo] = fcn_CarMesh3D_recordJournal(toFolder, CarryFrom=junkFolder);
+[~, toJunkInfo] = fcn_CarMesh3D_recordJournal(junkFolder, CarryFrom=fromFolder);
+clear cleanupWarning   % (the warning is put back on)
+assert(~fromJunkInfo.SourceReadable && ~fromJunkInfo.FlagWritten && fromJunkInfo.NumCarried == 0);
+assert(~toJunkInfo.Readable && ~toJunkInfo.FlagWritten && toJunkInfo.NumCarried == 0);
+assert(isempty(fcn_INTERNAL_changedFiles(after, fcn_INTERNAL_snapshot(testRoot))));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests

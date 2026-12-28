@@ -27,6 +27,9 @@
 %   %   % differences are empty; tables.Words, every word used and every
 %   %   % entry in use; FlagNeedsStepGates, in the lists and in the
 %   %   % reading; ON08 names no item; 'importInputsExist'
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processSteps
+%   % * Version 2026-12-28a: row TR01's lists (ruling RL72)
 
 % TO-DO:
 %
@@ -61,7 +64,7 @@ assert(isscalar(buildRow));
 % Check variable values: a build needs gates 1 and 2 passed, in a working
 % copy; makes step 3 done and gate 3 implied; keeps every edit and answer
 % file
-assert(strcmp(tables.Version, '2026-12-27d'));
+assert(strcmp(tables.Version, '2026-12-28a'));
 assert(strcmp(buildRow.ActionKey, 'build') && isscalar(buildRow.When) && isequal(buildRow.When.GatesPassed, [1 2]));
 assert(isequal(buildRow.When.Flags, {'isWorkingCopy'}));
 assert(isequal(buildRow.MustChange, {'Mesh', 'BuildRecord', 'Derived', 'Journal'}));
@@ -536,7 +539,7 @@ fprintf(1,'Figure %.0f: TEST case: the change lists of every row, typed out\n', 
 wasDone = {'done', 'outOfDate'};
 refused = {{}, {'Everything'}, {}, {}};
 wantedChanges = {
-    'TR01', {'WorkingCopy', 'StartRecord', 'RestedOn', 'Journal'}, {'Library'}, {'BuildRecord'}, {}
+    'TR01', {'WorkingCopy', 'StartRecord', 'Journal'}, {'Library'}, {'BuildRecord', 'RestedOn'}, {}
     'TR02', {'Labels', 'Journal'}, {'Flips', 'Answers', 'Mesh'}, {}, ...
     {'gate', 1, {'passed', 'failed'}, 'stale', '', false; 'gate', 2, {}, 'stale', 'answered', false; ...
     'step', 2, wasDone, 'outOfDate', '', false; 'step', 3, wasDone, 'outOfDate', '', false; 'step', 4, {}, '', '', false}

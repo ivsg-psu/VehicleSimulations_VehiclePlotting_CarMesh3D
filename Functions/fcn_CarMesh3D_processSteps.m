@@ -177,8 +177,9 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %
 % ----------------------------------------------------------------------
 %      tables.Version: text, the date of the tables and a letter:
-%      '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
-%      d: rulings RL40 to RL54)
+%      '2026-12-28a'. '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
+%      d: rulings RL40 to RL54). '2026-12-28a': row TR01 by ruling RL72
+%      (the flips' rested-on record may change; it need not)
 %
 % ----------------------------------------------------------------------
 %      tables.Words: the lists of words a reader of the tables checks a
@@ -642,6 +643,10 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %   %   % RL54. ON08 names no item's state; repairs gain
 %   %   % FlagNeedsStepGates; ON01 and ON11 widened (RL47); TR17 asks
 %   %   % for 'importInputsExist'; tables.Words; rules RR6 and RR7
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processSteps
+%   % * Version 2026-12-28a (drafted with Claude): ruling RL72: row TR01
+%   %   % lists 'RestedOn' under MayChange, not MustChange
 
 % TO-DO:
 %
@@ -807,12 +812,13 @@ nothingWhen = [nothingLabels, nothingFlips, nothingLamps];
 rowList = fcn_INTERNAL_transition('TR01', 'make a working copy', 'makeWorkingCopy', ...
     'When', fcn_INTERNAL_when('Flags', {'inLibrary', 'noWorkingCopy'}), ...
     'AllowedWhenText', 'the vehicle is in the library and has no working copy', ...
-    'MustChange', {'WorkingCopy', 'StartRecord', 'RestedOn'}, 'MayChange', {'BuildRecord'}, 'MustNotChange', {'Library'}, 'JournalLines', 1, ...
+    'MustChange', {'WorkingCopy', 'StartRecord'}, 'MayChange', {'BuildRecord', 'RestedOn'}, 'MustNotChange', {'Library'}, 'JournalLines', 1, ...
     'MustChangeText', 'a working copy whose facts equal the library''s; one journal line, in the working copy (RL6)', 'MustNotChangeText', 'the library copy', ...
     'Source', 'D020 (Q160 A); D023 (Q153 A); rulings CG18, RL4, RL6, RL30', ...
     'Note', ['Newer than the design file''s row. D023: a start record of the library''s fingerprints is written in the working copy. Rulings CG18 ' ...
     'and RL30: the flips'' rested-on record is written in the same step. MayChange holds BuildRecord: written only when the folder has none and a ' ...
-    'built mesh exists (D020). Ruling RL6: one journal line, in the working copy. Ruling RL4: no working copy is made from a folder classed error. ' ...
+    'built mesh exists (D020); and RestedOn: written only when flips exist, have no record, and the covers are known (RL61, RL72). Ruling RL6: ' ...
+    'one journal line of the action''s own, in the working copy. Ruling RL4: no working copy is made from a folder classed error. ' ...
     'This row is judged on the library folder, so it does not ask for isWorkingCopy.']);
 rowList(end+1) = fcn_INTERNAL_transition('TR02', 'save label edits that change the covers (R9)', 'saveLabelEdits', ...
     'Variant', 'coversChanged', 'When', labelModes, 'AllowedWhenText', [labelModesText '. A cover change saved in either mode is this row'], ...
@@ -1171,7 +1177,7 @@ end
 
 % (struct() would spread the list of keys over several entries, so it is
 % set by itself)
-tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-27d');
+tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-28a');
 tables.ReviewKeys = reviewKeys;
 tables.Words = words;
 

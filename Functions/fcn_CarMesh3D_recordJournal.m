@@ -21,10 +21,18 @@ function [journal, info] = fcn_CarMesh3D_recordJournal(folder, options)
 % folder it is given (a working copy or a demo copy must not change the
 % library).
 %
+% CARRYING ANOTHER FOLDER'S JOURNAL (ruling RL62). Given CarryFrom=, every
+% line of that folder's journal which folder's journal does not already
+% hold (whole lines are compared, all four columns) is added at the end of
+% folder's journal, in the other journal's order, as it stands (its time
+% and who are kept). A line the other journal holds twice and this one once
+% is added once. Nothing is written but folder's journal; when either
+% journal cannot be read, nothing is written.
+%
 % FORMAT:
 %
 %       [journal, info] = fcn_CarMesh3D_recordJournal(folder, (Action=action), (File=fileName), ...
-%           (Before=fingerprintBefore), (After=fingerprintAfter), (Who=name), (FigNum=figNum))
+%           (Before=fingerprintBefore), (After=fingerprintAfter), (Who=name), (CarryFrom=otherFolder), (FigNum=figNum))
 %
 % INPUTS:
 %
@@ -52,8 +60,14 @@ function [journal, info] = fcn_CarMesh3D_recordJournal(folder, options)
 %      window must pass Who: today's windows write the initials set in
 %      Shared GUI settings, not the Windows user name.
 %
+%      CarryFrom: another folder of the same vehicle (its name is the
+%      same ID), whose journal's lines are carried into folder's (see
+%      above). '' (default): none. Not to be given together with Action.
+%      The folder must exist (error CarMesh3D:noFolder, in every mode); it
+%      is only read.
+%
 %      FigNum: not used (no plot); -1 for fast mode (no checks of the
-%      text options; the folder is checked in every mode).
+%      text options; the folders are checked in every mode).
 %
 % OUTPUTS:
 %
@@ -78,6 +92,13 @@ function [journal, info] = fcn_CarMesh3D_recordJournal(folder, options)
 %               the file holds it, without the line, and the caller reads
 %               this flag. So a data file saved just before is never made
 %               to look like a failed save by its journal line.
+%               With CarryFrom, true when lines were added.
+%      and, only when CarryFrom is given:
+%           NumCarried: how many lines were added
+%           CarriedLines: those lines, as a table like journal
+%           SourceReadable: false when the other folder's journal is there
+%               and cannot be read (no file there is a journal with no
+%               line)
 %
 % DEPENDENCIES:
 %
@@ -100,6 +121,10 @@ function [journal, info] = fcn_CarMesh3D_recordJournal(folder, options)
 % - In fcn_CarMesh3D_recordJournal
 %   % * First write (drafted with Claude): layer 1 of the process design,
 %   %   % the contract of its section 11.9
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_recordJournal
+%   % * Added CarryFrom (drafted with Claude): carries another folder's
+%   %   % journal lines into this one (ruling RL62)
 
 % TO-DO:
 %
@@ -115,6 +140,7 @@ arguments
     options.Before = ''     % Its fingerprint before the write
     options.After = ''      % Its fingerprint after the write
     options.Who = ''        % Who did it; '' for the computer's user name
+    options.CarryFrom = ''  % A folder whose journal's lines are carried in
     options.FigNum = []     % Not used; -1 for fast mode
 end
 
@@ -149,6 +175,19 @@ end
 % empty folder name a write would land in MATLAB's current folder.
 [folder, vehicleID] = fcn_INTERNAL_folderAndID(folder);
 
+% The folder to carry from, checked in every mode too
+flagCarry = ~((ischar(options.CarryFrom) || isstring(options.CarryFrom)) && all(strlength(string(options.CarryFrom)) == 0));
+sourceFolder = '';
+if flagCarry
+    [sourceFolder, sourceID] = fcn_INTERNAL_folderAndID(options.CarryFrom);
+    if ~strcmpi(sourceID, vehicleID)
+        error('CarMesh3D:badInput', 'CarryFrom must be a folder of the same vehicle: its name is "%s", not "%s".', sourceID, vehicleID);
+    end
+    if strlength(string(options.Action)) > 0
+        error('CarMesh3D:badInput', 'Action and CarryFrom cannot be given together: carry first, then add the line.');
+    end
+end
+
 if 0==flag_max_speed
     if flag_check_inputs
         % Check the text options
@@ -166,34 +205,41 @@ end
 journalFile = fullfile(folder, sprintf('meshHistory_%s.csv', vehicleID));
 columnNames = {'Time', 'Who', 'Action', 'Details'};
 
-% Read the journal: every column as text, as fcn_CarMesh3D_meshHistory
-% reads it
-journal = table(strings(0,1), strings(0,1), strings(0,1), strings(0,1), 'VariableNames', columnNames);
-flagReadable = true;
+% Read the journal
 flagWritten = false;
-if isfile(journalFile)
-    try
-        % (a journal starts with its header line. A file that starts with
-        % anything else is not a journal: MATLAB's reader would still
-        % make rows out of it, and a write would then replace the file
-        % with those rows. An empty file is a journal with no line yet.)
-        fileID = fopen(journalFile, 'r');
-        firstLine = fgetl(fileID);
-        fclose(fileID);
-        if ischar(firstLine)
-            firstLine(firstLine == char(65279)) = [];   % (a byte-order mark some editors add)
-            if ~strcmp(strrep(strtrim(firstLine), '"', ''), strjoin(columnNames, ','))
-                error('CarMesh3D:journalHeader', 'not a journal');   % (caught just below)
+[journal, flagReadable] = fcn_INTERNAL_read(journalFile, columnNames);
+
+% Carry the other folder's lines?
+carriedLines = journal([], :);
+flagSourceReadable = true;
+if flagCarry
+    [sourceJournal, flagSourceReadable] = fcn_INTERNAL_read(fullfile(sourceFolder, sprintf('meshHistory_%s.csv', vehicleID)), columnNames);
+    if ~(flagReadable && flagSourceReadable)
+        warning('CarMesh3D:journalUnreadable', 'A journal cannot be read as a table, so no line was carried from %s to %s.', sourceFolder, folder);
+    else
+        % (whole lines are compared; each line already held accounts for
+        % one equal line of the other journal)
+        heldKeys = journal.Time + char(31) + journal.Who + char(31) + journal.Action + char(31) + journal.Details;
+        sourceKeys = sourceJournal.Time + char(31) + sourceJournal.Who + char(31) + sourceJournal.Action + char(31) + sourceJournal.Details;
+        flagNew = true(height(sourceJournal), 1);
+        for ith_line = 1:height(sourceJournal)
+            place = find(heldKeys == sourceKeys(ith_line), 1);
+            if ~isempty(place)
+                flagNew(ith_line) = false;
+                heldKeys(place) = [];
             end
         end
-        importOptions = delimitedTextImportOptions('NumVariables', 4, 'VariableNames', columnNames, ...
-            'VariableTypes', repmat({'string'}, 1, 4), 'DataLines', [2 Inf], 'Delimiter', ',');
-        importOptions = setvaropts(importOptions, columnNames, 'QuoteRule', 'remove', 'FillValue', "");
-        loaded = readtable(journalFile, importOptions);
-        loaded.Details(ismissing(loaded.Details)) = "";
-        journal = [journal; loaded];
-    catch
-        flagReadable = false;
+        if any(flagNew)
+            try
+                writetable([journal; sourceJournal(flagNew, :)], journalFile, 'QuoteStrings', 'all');
+                carriedLines = sourceJournal(flagNew, :);
+                journal = [journal; carriedLines];
+                flagWritten = true;
+            catch writeError
+                warning('CarMesh3D:journalNotWritten', 'The journal %s could not be written, so no line was carried into it: %s', ...
+                    journalFile, writeError.message);
+            end
+        end
     end
 end
 
@@ -228,6 +274,11 @@ if strlength(string(options.Action)) > 0
     end
 end
 info = struct('Readable', flagReadable, 'FlagWritten', flagWritten);
+if flagCarry
+    info.NumCarried = height(carriedLines);
+    info.CarriedLines = carriedLines;
+    info.SourceReadable = flagSourceReadable;
+end
 
 %% Any debugging?
 % (nothing is plotted: FigNum is used only for fast mode)
@@ -266,6 +317,41 @@ if isempty(folder) || isempty(vehicleID) || ~isfolder(folder)
     error('CarMesh3D:noFolder', 'folder must be a vehicle''s folder that exists: "%s" is not one.', folder);
 end
 end % Ends fcn_INTERNAL_folderAndID
+
+%% fcn_INTERNAL_read
+function [journal, flagReadable] = fcn_INTERNAL_read(journalFile, columnNames)
+% A journal file's lines, every column as text, as
+% fcn_CarMesh3D_meshHistory reads it. No file: no line. A file that is not
+% a journal: no line, and flagReadable false.
+journal = table(strings(0,1), strings(0,1), strings(0,1), strings(0,1), 'VariableNames', columnNames);
+flagReadable = true;
+if ~isfile(journalFile)
+    return;
+end
+try
+    % (a journal starts with its header line. A file that starts with
+    % anything else is not a journal: MATLAB's reader would still make
+    % rows out of it, and a write would then replace the file with those
+    % rows. An empty file is a journal with no line yet.)
+    fileID = fopen(journalFile, 'r');
+    firstLine = fgetl(fileID);
+    fclose(fileID);
+    if ischar(firstLine)
+        firstLine(firstLine == char(65279)) = [];   % (a byte-order mark some editors add)
+        if ~strcmp(strrep(strtrim(firstLine), '"', ''), strjoin(columnNames, ','))
+            error('CarMesh3D:journalHeader', 'not a journal');   % (caught just below)
+        end
+    end
+    importOptions = delimitedTextImportOptions('NumVariables', 4, 'VariableNames', columnNames, ...
+        'VariableTypes', repmat({'string'}, 1, 4), 'DataLines', [2 Inf], 'Delimiter', ',');
+    importOptions = setvaropts(importOptions, columnNames, 'QuoteRule', 'remove', 'FillValue', "");
+    loaded = readtable(journalFile, importOptions);
+    loaded.Details(ismissing(loaded.Details)) = "";
+    journal = [journal; loaded];
+catch
+    flagReadable = false;
+end
+end % Ends fcn_INTERNAL_read
 
 %% fcn_INTERNAL_userName
 function name = fcn_INTERNAL_userName()
