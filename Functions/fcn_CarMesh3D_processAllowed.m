@@ -321,7 +321,7 @@ if ~isempty(state.Findings)
     stateCodes = reshape({state.Findings.Code}, 1, []);
 end
 repairCodes = {tables.Repairs.Code};
-if ~strcmp(folderClass, 'error') && ~all(ismember(stateCodes, repairCodes))
+if ~isempty(stateCodes) && ~strcmp(folderClass, 'error') && ~all(ismember(stateCodes, repairCodes))
     error('CarMesh3D:badInput', 'The state holds a finding that is not a row of the repair table given: %s.', ...
         strjoin(setdiff(stateCodes, repairCodes), ', '));
 end
@@ -341,7 +341,18 @@ presentCodes = [stateCodes, noticeCodes];
 
 allRows = tables.Transitions;
 flagTransition = strcmp({allRows.Table}, 'transition');
-flagMine = arrayfun(@(oneRow) any(strcmp(fcn_INTERNAL_rowKeys(oneRow), actionKey)), allRows);
+% (the rows whose keys hold the action's key; the tables' words were
+% checked above, so the keys are text or lists of text)
+flagMine = false(1, numel(allRows));
+flagHasKeys = isfield(allRows, 'ActionKeys');
+for ithRow = 1:numel(allRows)
+    if flagHasKeys && ~isempty(allRows(ithRow).ActionKeys)
+        flagMine(ithRow) = any(strcmp(allRows(ithRow).ActionKeys, actionKey));
+    else
+        flagMine(ithRow) = strcmp(allRows(ithRow).ActionKey, actionKey);
+    end
+end
+flagTransition = reshape(flagTransition, 1, []);
 myRows = allRows(flagTransition & flagMine);
 
 flagAllowed = false;
@@ -429,7 +440,10 @@ else
         elseif ~isempty(firstFit)
             reason = firstFit;
         else
-            reason = sprintf('Refused: %s.', strjoin(unique(unmetTexts, 'stable'), '. '));
+            if numel(unmetTexts) > 1
+                unmetTexts = unique(unmetTexts, 'stable');
+            end
+            reason = sprintf('Refused: %s.', strjoin(unmetTexts, '. '));
         end
     end
 end
@@ -477,9 +491,96 @@ end % Ends main function
 function fcn_INTERNAL_checkTables(tables, names)
 % Stops on a word of the transitions table that is not in the tables' own
 % lists of words, and on a condition this function has no rule for
-% (ruling RL54): nothing in a row is ever ignored
+% (ruling RL54): nothing in a row is ever ignored.
+%
+% The SAME checks are made in two ways. First all at once: every word of
+% every row is gathered into one list per kind of word and each list is
+% compared with the tables' list in one pass (this function is called at
+% every question, 24 times for one state: measured 2026-12-28, the row by
+% row way took 2.6 of the 3.2 ms of a call). Only when that finds
+% something is the table walked row by row, to say which row and which
+% word. Every word of every row is looked at on every call, either way.
 rows = tables.Transitions;
-for ithRow = 1:numel(rows)
+numRows = numel(rows);
+flagFine = true;
+% (the kind of row)
+tableWords = {rows.Table};
+flagFine = flagFine && all(strcmp(tableWords, 'transition') | strcmp(tableWords, 'forbidden'));
+% (the action keys, the classes, the reasons to refuse, the flags; and
+% the names of the conditions, which are the same list for every row made
+% the same way, so each different list is checked once)
+allKeys = {rows.ActionKey};
+allClasses = cell(1, 0);
+allFlags = cell(1, 0);
+refusedWords = {rows.RefusedWhen};
+checkedFields = {};
+flagHasKeys = isfield(rows, 'ActionKeys');
+% (Gathered in one step when every row is made the same way, which the
+% tables of fcn_CarMesh3D_processSteps are: lists of names as rows of
+% cells, and the same conditions in every When. If that one step cannot
+% be made, the words are gathered row by row instead, below.)
+flagGathered = false;
+try
+    if flagHasKeys
+        allKeys = [allKeys, rows.ActionKeys];
+    end
+    allClasses = [rows.Classes];
+    allWhen = [rows.When];
+    allFlags = [allWhen.Flags];
+    if iscell(allKeys) && (iscell(allClasses) || isempty(allClasses)) && (iscell(allFlags) || isempty(allFlags)) ...
+            && size(allKeys, 1) <= 1 && size(allClasses, 1) <= 1 && size(allFlags, 1) <= 1
+        flagFine = flagFine && fcn_INTERNAL_allIn(fieldnames(allWhen), names.WhenFields);
+        flagGathered = true;
+    end
+catch
+    % (rows made in different ways: gathered row by row)
+end
+if ~flagGathered
+    allKeys = {rows.ActionKey};
+    allClasses = cell(1, 0);
+    allFlags = cell(1, 0);
+end
+for ithRow = 1:numRows * double(~flagGathered)
+    if flagHasKeys && ~isempty(rows(ithRow).ActionKeys)
+        theseKeys = rows(ithRow).ActionKeys;
+        if ischar(theseKeys)
+            allKeys{end+1} = theseKeys; %#ok<AGROW>
+        elseif iscell(theseKeys)
+            allKeys = [allKeys, reshape(theseKeys, 1, [])]; %#ok<AGROW>
+        else
+            flagFine = false;
+        end
+    end
+    theseClasses = rows(ithRow).Classes;
+    if iscell(theseClasses)
+        allClasses = [allClasses, reshape(theseClasses, 1, [])]; %#ok<AGROW>
+    elseif ~isempty(theseClasses)
+        allClasses{end+1} = theseClasses; %#ok<AGROW>
+    end
+    theseWhen = rows(ithRow).When;
+    if ~isempty(theseWhen)
+        theseFields = fieldnames(theseWhen);
+        if ~isequal(theseFields, checkedFields)
+            flagFine = flagFine && fcn_INTERNAL_allIn(theseFields, names.WhenFields);
+            checkedFields = theseFields;
+        end
+        for ithWhen = 1:numel(theseWhen)
+            theseFlags = theseWhen(ithWhen).Flags;
+            if iscell(theseFlags)
+                allFlags = [allFlags, reshape(theseFlags, 1, [])]; %#ok<AGROW>
+            elseif ~isempty(theseFlags)
+                allFlags{end+1} = theseFlags; %#ok<AGROW>
+            end
+        end
+    end
+end
+flagFine = flagFine && fcn_INTERNAL_allIn(allKeys, tables.Words.ActionKeys) && fcn_INTERNAL_allIn(allClasses, tables.Words.Classes) ...
+    && fcn_INTERNAL_allIn(allFlags, tables.Words.Flags) && fcn_INTERNAL_allIn(refusedWords(~cellfun('isempty', refusedWords)), tables.Words.RefusedWhen);
+if flagFine
+    return;
+end
+% Something is not in its list: row by row, to name it
+for ithRow = 1:numRows
     thisRow = rows(ithRow);
     if ~any(strcmp(thisRow.Table, {'transition', 'forbidden'}))
         error('CarMesh3D:badTable', 'The row %s has Table "%s"; it must be transition or forbidden.', thisRow.ID, thisRow.Table);
@@ -509,7 +610,23 @@ for ithRow = 1:numel(rows)
         end
     end
 end
+% (the two ways must agree: if the first found something and the second
+% names nothing, the table is refused all the same)
+error('CarMesh3D:badTable', 'A word of the transitions table is not in tables.Words (its action keys, classes, flags, reasons or conditions).');
 end % Ends fcn_INTERNAL_checkTables
+
+%% fcn_INTERNAL_allIn
+function flagAllIn = fcn_INTERNAL_allIn(words, list)
+% True when every one of the words (a cell array of text) is in the list
+% (a cell array of text). Anything in words that is not text is "not in".
+% (One strcmp per entry of the short list: much faster here than setdiff
+% or ismember, which sort.)
+flagIn = false(size(words));
+for ithEntry = 1:numel(list)
+    flagIn = flagIn | strcmp(words, list{ithEntry});
+end
+flagAllIn = all(flagIn(:));
+end % Ends fcn_INTERNAL_allIn
 
 %% fcn_INTERNAL_unmet
 function unmet = fcn_INTERNAL_unmet(oneWhen, row, state, tables, actionKey, target, presentCodes, stateCodes, names)
@@ -725,8 +842,11 @@ switch row.RefusedWhen
         % (only for an action that is meant for a working copy: one of
         % its rows asks for the working-copy flag. Making a working copy
         % is judged on the library's folder and writes nothing there)
-        flagForWorkingCopy = any(arrayfun(@(oneRow) any(arrayfun(@(oneWhen) any(strcmp(fcn_INTERNAL_names(oneWhen.Flags), names.WorkingFlag)), oneRow.When)), myRows));
-        if strcmp(char(state.Kind), names.LibraryKind) && flagForWorkingCopy
+        flagForWorkingCopy = false;
+        if strcmp(char(state.Kind), names.LibraryKind)
+            flagForWorkingCopy = any(arrayfun(@(oneRow) any(arrayfun(@(oneWhen) any(strcmp(fcn_INTERNAL_names(oneWhen.Flags), names.WorkingFlag)), oneRow.When)), myRows));
+        end
+        if flagForWorkingCopy
             fitText = 'this folder is the library''s copy, and nothing is written there but by a commit from a working copy';
         end
     otherwise
@@ -773,7 +893,11 @@ stepWord = '';
 stepName = '';
 stepReason = 'the state holds no such step';
 stepRows = tables.Steps;
-flagLadder = arrayfun(@(oneRow) isequal(oneRow.FlagOnLadder, true), stepRows);
+flagLadder = [stepRows.FlagOnLadder];
+if ~(islogical(flagLadder) && numel(flagLadder) == numel(stepRows))
+    % (flags that are not each one true or false: read one by one)
+    flagLadder = arrayfun(@(oneRow) isequal(oneRow.FlagOnLadder, true), stepRows);
+end
 ladderNumbers = [stepRows(flagLadder).Number];
 stepIndex = find(ladderNumbers == stepNumber, 1);
 oneStep = [];

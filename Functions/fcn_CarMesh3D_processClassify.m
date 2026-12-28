@@ -302,7 +302,10 @@ end
 % judged: an error, with the missing fields as the evidence.
 % (Every field and every twin "...Known" that classify and decide read is
 % required: no default reads "known". Ruling RL45.)
-flagWords = setdiff(fcn_INTERNAL_names(tables.Words.Flags), notFactFlags, 'stable');
+flagWords = fcn_INTERNAL_names(tables.Words.Flags);
+for ithNot = 1:numel(notFactFlags)
+    flagWords = flagWords(~strcmp(flagWords, notFactFlags{ithNot}));
+end
 kindText = '';
 if isstruct(facts) && isscalar(facts) && isfield(facts, 'Kind')
     kindText = fcn_INTERNAL_text(facts.Kind);
@@ -695,20 +698,45 @@ for ithFlag = 1:numel(flagWords)
     needed{end+1} = ['Flags.' flagWords{ithFlag}]; %#ok<AGROW>
     needed{end+1} = ['Flags.' flagWords{ithFlag} 'Known']; %#ok<AGROW>
 end
+% Each name is looked up: every structure on the way must be one
+% structure that has the next name. (The names of one structure follow
+% each other in the list, so the structure they are in is found once and
+% kept for the next name: this list is walked at every call, and splitting
+% every name anew took most of a call's time, measured 2026-12-28.)
+lastParent = char(0);
+parentValue = [];
+flagParent = false;
 for ithNeeded = 1:numel(needed)
-    parts = strsplit(needed{ithNeeded}, '.');
-    value = facts;
-    flagHas = true;
-    for ithPart = 1:numel(parts)
-        if isstruct(value) && isscalar(value) && isfield(value, parts{ithPart})
-            value = value.(parts{ithPart});
-        else
-            flagHas = false;
-            break;
-        end
+    thisPath = needed{ithNeeded};
+    dots = find(thisPath == '.');
+    if isempty(dots)
+        parentName = '';
+        leafName = thisPath;
+    else
+        parentName = thisPath(1:dots(end) - 1);
+        leafName = thisPath(dots(end) + 1:end);
     end
-    if ~flagHas
-        missingFields{end+1} = needed{ithNeeded}; %#ok<AGROW>
+    if ~strcmp(parentName, lastParent)
+        % (the structure this name is in: walked down from the facts)
+        parentValue = facts;
+        flagParent = true;
+        if ~isempty(parentName)
+            startAt = 1;
+            for cutAt = [find(parentName == '.'), numel(parentName) + 1]
+                partName = parentName(startAt:cutAt - 1);
+                startAt = cutAt + 1;
+                if isstruct(parentValue) && isscalar(parentValue) && isfield(parentValue, partName)
+                    parentValue = parentValue.(partName);
+                else
+                    flagParent = false;
+                    break;
+                end
+            end
+        end
+        lastParent = parentName;
+    end
+    if ~(flagParent && isstruct(parentValue) && isscalar(parentValue) && isfield(parentValue, leafName))
+        missingFields{end+1} = thisPath; %#ok<AGROW>
     end
 end
 gateFields = {'Key', 'Ran', 'Pass', 'CheckText', 'Fingerprint', 'Answer', 'AnswerFingerprint', 'Who', 'When', 'FlagSkipped', 'Problem'};

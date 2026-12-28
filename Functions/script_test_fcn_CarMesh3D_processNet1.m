@@ -63,12 +63,8 @@
 %       run, with an answer"), the first 3 values of facts 3 and 4, the
 %       first 2 of fact 6, and all of facts 5, 7 and 8:
 %       11*11*3*3*2*2*3*3 = 39,204 combinations, facts 9 to 25 nominal.
-%   PART A2, THE SAME IN THE LIBRARY'S COPY, without the review and the
-%       approval: the same values of facts 1 to 6 with fact 9 "library":
-%       11*11*3*3*2*2 = 4,356 combinations, the other facts nominal.
-%       (Crossing the library with all of part A would be 34,848 more,
-%       about nine more minutes on top of twelve; it is not done, and
-%       that is said here.)
+%   PART A2, THE SAME FULL PRODUCT IN THE LIBRARY'S COPY: every
+%       combination of part A with fact 9 "library": 39,204 more.
 %   PART B, EVERY TWO FACTS CROSSED, THE REST NOMINAL: for every two of
 %       the twenty-three facts, every pair of their values (all values,
 %       the ones part A leaves out included): 4,409 combinations.
@@ -145,10 +141,14 @@
 %       eight flags are as the other facts give them. The test prints
 %       how many combinations were compared in full.
 %
-% WHERE THE DESIGN DOES NOT FIX A WORD. Two places are left; everywhere
-% else one state is expected (the readings A1 to A4, A8 and A9 of the
-% earlier runs are settled by the rulings RL40 to RL42, RL36 and D020,
-% each cited in its helper):
+% ONE STATE IS EXPECTED EVERYWHERE since the rulings RL55 to RL57: the
+% readings A1 to A5, A8 and A9 of the earlier runs are settled (RL40 to
+% RL42, RL36, RL52, RL55, RL57, D020, and for A5 the words of RL29, RL48
+% and RL53: a step "cannot start" only with no built mesh, or step 2
+% when the script is known not to replay flips, or the import without
+% its inputs; else a step that is not done is "notDone"). What follows
+% is kept as the record of what A5 and A7 were; only A7 still applies
+% (nothing is compared for you-are-here when nothing is left to do):
 %   A5  A step that is not done, with a mesh: 'notDone', or
 %       'cannotStart' and then not open (section 6.3 does not say what
 %       each step's "input" is).
@@ -177,8 +177,8 @@
 % prints the first five of each kind with the facts that made them, and
 % fails at the end with the counts.
 %
-% HOW LONG IT TAKES: about twelve minutes, over the design's hope of
-% two. Each combination calls classify twice, decide twice (theme TH2)
+% HOW LONG IT TAKES: a quarter of an hour or more, over the design's
+% hope of two (the time of the last run is in the lead's records). Each combination calls classify twice, decide twice (theme TH2)
 % and allowed twenty-two times; nothing is skipped or remembered between
 % combinations to make it faster. The time is printed.
 
@@ -206,6 +206,13 @@
 %   %   % are done; D020: a mesh with no build record is done); the kinds
 %   %   % 'other' (RL33) and set-aside; the repair asked about with a
 %   %   % finding and with a notice handed in
+%   % * After the rulings RL44 to RL57 (drafted with Claude): FlagOpen
+%   %   % is the ladder alone (RL50); actions on items with no state or
+%   %   % that cannot start are refused (RL45, RL48); the script fact and
+%   %   % ON10; step 0 (RL53, RL56); gate 2 below an unknown gate 1 by
+%   %   % RL55; an unanswered gate 1 with no check run has no state
+%   %   % (RL57); one word for every step; the library's copy crossed
+%   %   % with all of part A
 
 % TO-DO:
 %
@@ -415,7 +422,14 @@ fcn_INTERNAL_checkHandClass(net1Lists, {'FlagInLibrary', 2}, '', {});
 % run: notChecked, then gate 2 notChecked below a gate 1 known not to
 % have passed; or no state, then gate 2 has none: RL40)
 hand = fcn_INTERNAL_expectedStates(fcn_INTERNAL_combo(net1Lists, 'Gate1', 11), net1Lists, nothingClosed);
-assert(numel(hand) == 2 && isequal(hand(1).Own(1:2), {N, N}) && isequal(hand(2).Own(1:2), {X, X}));
+assert(isscalar(hand) && isequal(hand(1).Own(1:2), {X, X}));   % (RL57: no state; then gate 2, step 2 being done: no state, RL55)
+% (RL55: the same with no flips saved: step 2 is known not done, so gate
+% 2 is known not to be worked out: notChecked; and with an answer that
+% differs from its check: stale, RR4's exception)
+hand = fcn_INTERNAL_expectedStates(fcn_INTERNAL_combo(net1Lists, 'Gate1', 11, 'Flips', 3), net1Lists, nothingClosed);
+assert(isscalar(hand) && isequal(hand(1).Own(1:2), {X, N}));
+hand = fcn_INTERNAL_expectedStates(fcn_INTERNAL_combo(net1Lists, 'Gate1', 11, 'Flips', 3, 'Gate2', 2), net1Lists, nothingClosed);
+assert(isscalar(hand) && isequal(hand(1).Own(1:2), {X, S}));
 % (RL52: gate 2 answered, its check not run, not worked out: no state)
 hand = fcn_INTERNAL_expectedStates(fcn_INTERNAL_combo(net1Lists, 'Gate1', 2, 'Gate2', 12), net1Lists, nothingClosed);
 assert(isscalar(hand) && isequal(hand(1).Own(1:2), {S, X}));
@@ -475,7 +489,7 @@ numOfPart = [nnz(net1Part == 1), nnz(net1Part == 2), nnz(net1Part == 3), nnz(net
 fprintf(1, ['Net 1: %d combinations: part A (full product, working copy) %d, part A2 (the library''s copy) %d, part B (every two facts crossed, the rest nominal) %d, ' ...
     'part C (pairwise cover, mixed) %d, part D (by hand) %d\n'], size(net1Rows, 1), numOfPart(1), numOfPart(2), numOfPart(3), numOfPart(4), numOfPart(5));
 assert(numOfPart(1) == 39204 && numOfPart(1) == prod(net1Lists.FullSizes));
-assert(numOfPart(2) == 4356 && numOfPart(2) == prod(net1Lists.FullSizes(1:6)));
+assert(numOfPart(2) == 39204 && numOfPart(2) == prod(net1Lists.FullSizes));
 assert(numOfPart(3) == 4409 && numOfPart(3) == (sum(net1Lists.Sizes)^2 - sum(net1Lists.Sizes.^2)) / 2);
 assert(numOfPart(5) == 1);
 assert(isequal(size(unique(net1Rows(net1Part <= 2, :), 'rows'), 1), numOfPart(1) + numOfPart(2)), 'Parts A and A2 hold a combination twice.');
@@ -675,16 +689,11 @@ elseif ~flagMesh
     words = {'notChecked'};                       % RL41
 elseif strcmp(check, 'notRun')
     % RULINGS RL36, RL28 AND RL52 (RR7): "A gate that has an answer
-    % while its check did not run has no state." With no answer the
-    % rulings do not agree: RL36 and RL23 give no state ("its fact is
-    % not known"), R2's "else notChecked" needs no check, and RL52 keeps
-    % an unanswered gate that is waiting at notChecked. Both are
-    % accepted here (the one place left with two readings: A2).
-    if isempty(answer)
-        words = {'notChecked', ''};
-    else
-        words = {''};
-    end
+    % while its check did not run has no state."
+    % RULING RL57: "An unanswered gate 1 whose check did not run: one
+    % reading: no state (RL36). notChecked is for a gate that is waiting
+    % to be worked out, which gate 1 never is."
+    words = {''};
 elseif strcmp(check, 'passes') && strcmp(answer, 'Yes') && flagMatch
     words = {'passed'};                           % R1
 elseif isempty(answer)
@@ -712,9 +721,20 @@ function words = fcn_INTERNAL_ruleR4(gateOneWord, stepTwoWord, gateTwo, wordsByR
 %   and gate 2 has no state. notChecked is for a gate 1 that is known
 %   not to have passed. Not known stays not known down the ladder; it
 %   never turns into a word." (The same for a step 2 with no state.)
-if isempty(gateOneWord) || isempty(stepTwoWord)
-    words = {''};                                 % RL40
-elseif strcmp(gateOneWord, 'passed') && strcmp(stepTwoWord, 'done')
+%   RULING RL55, which narrows RL40: "gate 2 has no state only when
+%   step 2 is done AND gate 1's state is not known; when step 2 is known
+%   not done it is notChecked (or stale by RR4's exception)". The same
+%   reason the other way round: with gate 1 passed and step 2's state
+%   not known, whether gate 2 is worked out is not known: no state. With
+%   gate 1 known not to have passed, gate 2 is known not to be worked
+%   out, whatever step 2 is.
+flagOneKnown = ~isempty(gateOneWord);
+flagTwoKnown = ~isempty(stepTwoWord);
+flagOnePassed = strcmp(gateOneWord, 'passed');
+flagTwoDone = strcmp(stepTwoWord, 'done');
+if (~flagOneKnown && (flagTwoDone || ~flagTwoKnown)) || (~flagTwoKnown && flagOnePassed)
+    words = {''};                                 % RL55 (RL40)
+elseif flagOnePassed && flagTwoDone
     words = wordsByR1R2;
 elseif strcmp(gateTwo.Check, 'notRun')
     % RULING RL52: "A gate that has an answer while its check did not
@@ -1192,11 +1212,11 @@ for ithStep = 1:7
     end
     wanted = candidate.Steps{ithStep};
     wantedOpen = candidate.Open(ithStep);
+    % (one word is expected: 'cannotStart' only where a ruling says so:
+    % every step with no built mesh (RL29), step 2 when the script is
+    % known not to replay flips (RL48); else a step that is not done is
+    % 'notDone')
     flagWordFits = strcmp(actual.StepWord{ithStep}, wanted);
-    if ~flagWordFits && strcmp(wanted, 'notDone') && strcmp(actual.StepWord{ithStep}, 'cannotStart')
-        flagWordFits = true;      % A5
-        wantedOpen = false;       % RL29: a step that cannot start is never open
-    end
     if ~flagWordFits
         differences(end+1, :) = {stepRules{ithStep}, sprintf('step %d State: expected %s, got %s', ithStep, fcn_INTERNAL_wordOrNone(wanted), ...
             fcn_INTERNAL_wordOrNone(actual.StepWord{ithStep}))}; %#ok<AGROW>
@@ -1576,8 +1596,8 @@ subscripts = cell(1, numel(lists.FullSizes));
 [subscripts{:}] = ind2sub(lists.FullSizes, (1:numFull)');
 rowsA = ones(numFull, numFacts);
 rowsA(:, 1:numel(lists.FullSizes)) = [subscripts{:}];
-% Part A2: the library's copy, the full product of the first six facts
-librarySizes = lists.FullSizes(1:6);
+% Part A2: the library's copy, the same full product as part A
+librarySizes = lists.FullSizes;
 numLibrary = prod(librarySizes);
 subscripts = cell(1, numel(librarySizes));
 [subscripts{:}] = ind2sub(librarySizes, (1:numLibrary)');
@@ -2529,9 +2549,11 @@ else
     % RL53: with no built mesh, the import (step 0) is not done and open
     % when its inputs exist, and cannot start when they are known not to
     % (the three flags as the facts give them; where the state holds step 0)
-    if actual.FlagStepZero && combo(13) == 2 && all(combo([21 22 24]) == 1)
+    if actual.FlagStepZero && combo(13) == 2 && all(combo([21 22]) == 1)
         [flagValues, flagKnown] = fcn_INTERNAL_flagValues(combo, lists);
-        if flagKnown(8) && flagValues(8)
+        if ~flagKnown(8)
+            flagFits = isempty(actual.StepZeroWord);   % RL56: the flag not known: step 0 has no state
+        elseif flagValues(8)
             flagFits = strcmp(actual.StepZeroWord, 'notDone') && actual.StepZeroOpen;
         else
             flagFits = strcmp(actual.StepZeroWord, 'cannotStart') && ~actual.StepZeroOpen;

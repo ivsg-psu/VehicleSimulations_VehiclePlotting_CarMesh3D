@@ -366,7 +366,11 @@ numStepRows = numel(stepRows);
 numGates = numel(gateRows);
 stepNumbers = [stepRows.Number];
 gateNumbers = [gateRows.Number];
-flagLadder = arrayfun(@(oneRow) isequal(oneRow.FlagOnLadder, true), stepRows);
+flagLadder = [stepRows.FlagOnLadder];
+if ~(islogical(flagLadder) && numel(flagLadder) == numStepRows)
+    % (flags that are not each one true or false: read one by one)
+    flagLadder = arrayfun(@(oneRow) isequal(oneRow.FlagOnLadder, true), stepRows);
+end
 
 % The words of the tables this function reads are checked first (RL54)
 fcn_INTERNAL_checkTables(tables);
@@ -398,7 +402,10 @@ if isstruct(facts) && isscalar(facts)
     end
 end
 stateFlags = struct();
-flagWords = setdiff(fcn_INTERNAL_names(tables.Words.Flags), notStateFlags, 'stable');
+flagWords = fcn_INTERNAL_names(tables.Words.Flags);
+for ithNot = 1:numel(notStateFlags)
+    flagWords = flagWords(~strcmp(flagWords, notStateFlags{ithNot}));
+end
 for ithFlag = 1:numel(flagWords)
     if ~isvarname(flagWords{ithFlag})
         error('CarMesh3D:badTable', 'The flag word "%s" of tables.Words.Flags cannot be the name of a field.', flagWords{ithFlag});
@@ -448,11 +455,13 @@ else
     % 1. The steps
     for ithStep = 1:numStepRows
         thisRow = stepRows(ithStep);
-        [stepWords{ithStep}, stepReasons{ithStep}, stepEvidence{ithStep}, missingFacts] = fcn_INTERNAL_stepState(thisRow, facts, words, tables);
+        [stepWords{ithStep}, stepReasons{ithStep}, stepEvidence{ithStep}, missingFacts, flagStartNotKnown] = fcn_INTERNAL_stepState(thisRow, facts, words, tables);
         % (a finding's row names the state this step is next to; never in
-        % place of cannotStart: ruling RL49)
+        % place of cannotStart: ruling RL49; and never in place of "no
+        % state" when what is not known is whether the step can start at
+        % all, since its state could be cannotStart: ruling RL56)
         match = find(stepNext.Numbers == thisRow.Number, 1);
-        if ~isempty(match) && ~strcmp(stepWords{ithStep}, 'cannotStart')
+        if ~isempty(match) && ~strcmp(stepWords{ithStep}, 'cannotStart') && ~flagStartNotKnown
             stepWords{ithStep} = stepNext.Words{match};
             stepEvidence{ithStep} = strtrim(sprintf('%s the state named by finding %s.', stepEvidence{ithStep}, stepNext.Codes{match}));
             if ~isempty(missingFacts)
@@ -537,14 +546,16 @@ else
 
     % The facts that a rule read and that are not known: listed, never
     % guessed (ruling RL28)
-    notKnown = unique(notKnown, 'stable');
+    if numel(notKnown) > 1
+        notKnown = unique(notKnown, 'stable');
+    end
     if isempty(notKnown)
         notKnown = cell(1, 0);
     end
 
     % 3. Held (rule R7) and the count, which stops at the first gate that
     % is not passed or implied
-    flagGood = cellfun(@(oneWord) any(strcmp(oneWord, {'passed', 'implied'})), gateWords);
+    flagGood = strcmp(gateWords, 'passed') | strcmp(gateWords, 'implied');
     for ithGate = 1:numGates
         blocker = find(~flagGood(1:ithGate - 1), 1);
         if ~isempty(blocker)
@@ -714,16 +725,44 @@ function fcn_INTERNAL_checkTables(tables)
 % words (ruling RL54): the flag words of the transitions; and what a
 % repair row puts an item next to, which must be a state word of that
 % kind of item, or ''
+% (All the flag words of all the rows are gathered and compared with the
+% tables' list in one pass; only when one is not in the list is the table
+% walked row by row, to name it. Every word is looked at on every call.)
 transitionRows = tables.Transitions;
+allFlags = cell(1, 0);
+flagFine = true;
 for ithRow = 1:numel(transitionRows)
-    for ithWhen = 1:numel(transitionRows(ithRow).When)
-        flagNames = fcn_INTERNAL_names(transitionRows(ithRow).When(ithWhen).Flags);
-        unknownFlags = setdiff(flagNames, tables.Words.Flags);
-        if ~isempty(unknownFlags)
-            error('CarMesh3D:badTable', 'The row %s asks for the flag "%s", which is not a word of tables.Words.Flags.', ...
-                transitionRows(ithRow).ID, unknownFlags{1});
+    theseWhen = transitionRows(ithRow).When;
+    for ithWhen = 1:numel(theseWhen)
+        theseFlags = theseWhen(ithWhen).Flags;
+        if iscell(theseFlags)
+            allFlags = [allFlags, reshape(theseFlags, 1, [])]; %#ok<AGROW>
+        elseif ~isempty(theseFlags)
+            allFlags{end+1} = theseFlags; %#ok<AGROW>
         end
     end
+end
+flagIn = false(size(allFlags));
+listFlags = tables.Words.Flags;
+for ithEntry = 1:numel(listFlags)
+    flagIn = flagIn | strcmp(allFlags, listFlags{ithEntry});
+end
+if ~all(flagIn)
+    flagFine = false;
+end
+if ~flagFine
+    for ithRow = 1:numel(transitionRows)
+        for ithWhen = 1:numel(transitionRows(ithRow).When)
+            flagNames = fcn_INTERNAL_names(transitionRows(ithRow).When(ithWhen).Flags);
+            unknownFlags = setdiff(flagNames, tables.Words.Flags);
+            if ~isempty(unknownFlags)
+                error('CarMesh3D:badTable', 'The row %s asks for the flag "%s", which is not a word of tables.Words.Flags.', ...
+                    transitionRows(ithRow).ID, unknownFlags{1});
+            end
+        end
+    end
+    % (the two ways must agree: the table is refused all the same)
+    error('CarMesh3D:badTable', 'A flag word of the transitions table is not in tables.Words.Flags.');
 end
 repairRows = tables.Repairs;
 for ithRow = 1:numel(repairRows)
@@ -745,12 +784,15 @@ end
 end % Ends fcn_INTERNAL_checkTables
 
 %% fcn_INTERNAL_stepState
-function [word, reason, evidence, missingFacts] = fcn_INTERNAL_stepState(stepRow, facts, words, tables)
+function [word, reason, evidence, missingFacts, flagStartNotKnown] = fcn_INTERNAL_stepState(stepRow, facts, words, tables)
 % One step's own state from the facts: the word, a sentence, the
 % evidence, and the facts the rule needed that are not known (then the
 % word is ''). First "is its file saved?" by the step's Key, then, for a
 % done step, the causes its row names that make it out of date.
+% flagStartNotKnown: true when the fact that is not known is the one that
+% says whether the step can start at all (its state could be cannotStart).
 missingFacts = cell(1, 0);
+flagStartNotKnown = false;
 evidence = '';
 isThere = facts.Files.Exists;
 flagMesh = isequal(isThere.Mesh, true);
@@ -772,6 +814,7 @@ switch stepRow.Key
             flagInputs = fcn_INTERNAL_knownFlag(fcn_INTERNAL_need(facts, 'Flags'), 'importInputsExist');
             if isempty(flagInputs)
                 word = '';
+                flagStartNotKnown = true;
                 missingFacts = {'Flags.importInputsExist'};
                 reason = 'Not known: whether the vehicle''s script and parameters exist (Flags.importInputsExist).';
             elseif ~flagInputs
@@ -793,6 +836,7 @@ switch stepRow.Key
         % the step impossible to start; one from a body style is not judged)
         if ~isequal(fcn_INTERNAL_need(facts, 'FlagScriptFactsKnown'), true)
             word = '';
+            flagStartNotKnown = true;
             missingFacts = {'ScriptReplaysFlips'};
             reason = 'Not known: whether the vehicle''s script replays saved flips (ScriptReplaysFlips).';
         elseif ~isequal(fcn_INTERNAL_need(facts, 'ScriptReplaysFlips'), true) && ~isequal(fcn_INTERNAL_need(facts, 'ScriptFromBodyStyle'), true)

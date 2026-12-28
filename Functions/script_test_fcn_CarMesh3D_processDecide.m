@@ -411,6 +411,18 @@ state = fcn_INTERNAL_decide(facts, tables);
 assert(strcmp(state.Class, 'offNominal') && isequal({state.Findings.Code}, {'ON06'}));
 assert(strcmp(state.Steps(2).State, 'outOfDate') && startsWith(state.Steps(2).Reason, 'Needs attention (ON06): ') && state.Steps(2).FlagOpen);
 assert(strcmp(state.Gates(2).State, 'notChecked') && state.Steps(1).FlagOpen && contains(state.Next, 'needs attention first: ON06'));
+% (ruling RL56: with the script's facts not known, step 2 might be unable
+% to start, so it has NO state, and the finding's word does not stand in
+% for it. ON06 is still reported)
+facts = nominal; facts.FaceFlips.NumMissing = 3; facts.FlagScriptFactsKnown = false;
+state = fcn_INTERNAL_decide(facts, tables);
+assert(isequal({state.Findings.Code}, {'ON06'}) && isempty(state.Steps(2).State) && isequal(state.NotKnown, {'ScriptReplaysFlips'}));
+assert(contains(state.Steps(2).Reason, 'Needs attention (ON06)') && contains(state.Steps(2).Reason, 'Not known') && isempty(state.Gates(2).State));
+% (the same for the import with no mesh: no word stands in for "may not be able to start")
+facts = fcn_INTERNAL_newVehicleFacts(); facts.Flags.importInputsExistKnown = false;
+[folderClass, findings] = fcn_CarMesh3D_processClassify(facts, Tables=tables);
+state = fcn_CarMesh3D_processDecide(facts, folderClass, findings, Tables=tables);
+assert(isempty(state.Import.State));
 % ON05, an edit with an empty filter: steps 1 and 4 need attention, and stay open: saving label edits clears it
 facts = nominal; facts.LabelEdits.NumEmptyFilter = 1;
 state = fcn_INTERNAL_decide(facts, tables);
