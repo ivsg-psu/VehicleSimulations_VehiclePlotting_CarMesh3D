@@ -19,7 +19,7 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %
 % Rows that a decision or a ruling added, and that the design file's own
 % tables do not have yet, say so in their field Decided: step 0 and row
-% TR17 (D037), row TR18 (RL27).
+% TR17 (D037), row TR18 (RL27), row TR19 (RL77).
 %
 % FORMAT:
 %
@@ -177,9 +177,11 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %
 % ----------------------------------------------------------------------
 %      tables.Version: text, the date of the tables and a letter:
-%      '2026-12-28a'. '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
+%      '2026-12-28b'. '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
 %      d: rulings RL40 to RL54). '2026-12-28a': row TR01 by ruling RL72
-%      (the flips' rested-on record may change; it need not)
+%      (the flips' rested-on record may change; it need not).
+%      '2026-12-28b': row TR19 by ruling RL77 (the same flips saved
+%      again on changed covers)
 %
 % ----------------------------------------------------------------------
 %      tables.Words: the lists of words a reader of the tables checks a
@@ -334,10 +336,10 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           States {'notChecked','passed','failed','stale'}, Note ''
 %
 % ----------------------------------------------------------------------
-%      tables.Transitions: 1 by 24: TR01 to TR18, then FT01 to FT06.
+%      tables.Transitions: 1 by 25: TR01 to TR19, then FT01 to FT06.
 %      Fields:
 %
-%           ID: 'TR01' to 'TR18', 'FT01' to 'FT06'
+%           ID: 'TR01' to 'TR19', 'FT01' to 'FT06'
 %
 %           Table: 'transition' (an allowed action) or 'forbidden' (an
 %           attempt that must be refused and must write nothing)
@@ -348,7 +350,8 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           one (they are told apart by Variant). The keys:
 %                'makeWorkingCopy' (TR01)    'saveLabelEdits' (TR02, TR03, TR16)
 %                'answerGate' (TR04 to TR06, FT01)
-%                'saveFaceFlips' (TR07, FT03)   'build' (TR08, FT02)
+%                'saveFaceFlips' (TR07, TR19, FT03; and TR03)
+%                'build' (TR08, FT02)
 %                'saveLampFunctions' (TR09)  'approveReview' (TR10)
 %                'commit' (TR11)             'discard' (TR12)
 %                'repair' (TR13)             'setAside' (TR14)
@@ -368,7 +371,28 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           worked out, so it never decides whether the action is
 %           allowed: 'coversChanged' (TR02), 'nothingChanged' (TR03),
 %           'coversSame' (TR16), 'yesCheckPasses' (TR04),
-%           'yesCheckFails' (TR05), 'no' (TR06)
+%           'yesCheckFails' (TR05), 'no' (TR06),
+%           'flipsSameCoversChanged' (TR19)
+%
+%           HOW AN ACTION FINDS ITS ROW FOR 'saveFaceFlips' (RL77). The
+%           three rows are allowed under the same conditions, so the
+%           action first asks whether the save is allowed, and then
+%           takes the row by what it was given and what the facts say:
+%             1. the flips given differ from the saved flips: TR07
+%                (Variant '');
+%             2. the flips given EQUAL the saved flips, the covers are
+%                known (facts.LabelFingerprintsKnown), the flips have a
+%                rested-on record that holds covers
+%                (facts.FaceFlips.CoversFingerprint is not empty), and
+%                those covers DIFFER from the covers of now
+%                (facts.LabelFingerprints.Covers): TR19 (Variant
+%                'flipsSameCoversChanged'). It writes only the record,
+%                with the covers of now, and one journal line;
+%             3. otherwise (the same flips, and the covers the same, or
+%                not known, or no record to compare with): TR03
+%                (Variant 'nothingChanged'): nothing is written.
+%           The row is found by its ActionKey and Variant, never by its
+%           place in the table
 %
 %           FlagWrites: true if the action writes to the folder
 %
@@ -647,13 +671,18 @@ function tables = fcn_CarMesh3D_processSteps(options)
 % - In fcn_CarMesh3D_processSteps
 %   % * Version 2026-12-28a (drafted with Claude): ruling RL72: row TR01
 %   %   % lists 'RestedOn' under MayChange, not MustChange
+%   % * Version 2026-12-28b (drafted with Claude): ruling RL77: new row
+%   %   % TR19, a save of the same flips after the covers changed since
+%   %   % the flips' record (it writes only the rested-on record); FT03
+%   %   % mirrors it; TR03's Note says it does not cover that case; the
+%   %   % header says how an action finds its row for 'saveFaceFlips'
 
 % TO-DO:
 %
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In fcn_CarMesh3D_processSteps
 %   % * Empty each Note as the design file settles the point it names
-%   % * Empty Decided of step 0 and of rows TR17 and TR18 once the
+%   % * Empty Decided of step 0 and of rows TR17, TR18 and TR19 once the
 %   %   % design file's tables 6.2 and 6.9 have them
 %   % * Put gate 4's "to stale" back into TR16 and TR02 when gate 4 has
 %   %   % a check (ruling RL2)
@@ -706,6 +735,7 @@ none = zeros(1, 0);      % an empty list of numbers
 noNames = cell(1, 0);    % an empty list of names
 decidedD037 = 'decided 2026-12-27, D037; not yet in the design file''s tables';
 decidedRL27 = 'decided 2026-12-27, RL27; not yet in the design file''s table';
+decidedRL77 = 'decided 2026-12-28, RL77; not yet in the design file''s table';
 stepWords = {'cannotStart', 'notDone', 'done', 'outOfDate'};
 checkedGateWords = {'notChecked', 'passed', 'failed', 'stale'};
 impliedGateWords = {'notChecked', 'implied'};
@@ -842,7 +872,8 @@ rowList(end+1) = fcn_INTERNAL_transition('TR03', 'save label edits, nothing chan
     'Note', ['Ruling RL5 (design file 11.9), newer than the row''s "step 1 done": a save with nothing changed is allowed exactly when the same save ' ...
     'with a change would be. The row covers three action keys (ActionKeys): saveLabelEdits, saveFaceFlips and saveLampFunctions. Its alternatives are ' ...
     'those of TR02 and TR16, of TR07 and of TR09, each marked with the key it is for (When.ActionKey) and its step (When.Step). ' ...
-    'No ruling says whether a save of the review''s answers with nothing changed (TR18) belongs here; it is not among the keys.']);
+    'No ruling says whether a save of the review''s answers with nothing changed (TR18) belongs here; it is not among the keys. ' ...
+    'This row does not cover a save of the same flips when the covers differ from the covers in the flips'' rested-on record: that is row TR19 (ruling RL77).']);
 rowList(end+1) = fcn_INTERNAL_transition('TR04', 'answer a gate Yes, its check passing', 'answerGate', ...
     'Variant', 'yesCheckPasses', 'When', answerWhen, 'AllowedWhenText', answerText, ...
     'MustChange', {'Answers'}, 'MustNotChange', editFiles, 'JournalLines', 1, ...
@@ -979,6 +1010,22 @@ rowList(end+1) = fcn_INTERNAL_transition('TR18', 'save the review''s answers', '
     'Source', 'ruling RL27', 'Decided', decidedRL27, ...
     'Note', ['Ruling RL27 (design file 11.9): the review''s own answers (the keys of ReviewKeys) are saved by this row; step 6 is done when one ' ...
     'review question or more is answered. The case catalogue has no row TR18 yet.']);
+% (TR19 is a save of the face flips, like TR07 above; it stands here so
+% that the rows stay in the order of their IDs, as TR16 does)
+rowList(end+1) = fcn_INTERNAL_transition('TR19', 'save face flips, the flips the same and the covers changed since the flips'' record', 'saveFaceFlips', ...
+    'Variant', 'flipsSameCoversChanged', 'When', flipsWhen, ...
+    'AllowedWhenText', 'as TR07: in a working copy; gate 1 passed', ...
+    'Steps', 2, 'MustChange', {'RestedOn'}, 'MustNotChange', {'Flips', 'Labels', 'Answers', 'Library'}, 'JournalLines', 1, 'GatesKeep', 1, ...
+    'StateChanges', fcn_INTERNAL_change('step', 2, noNames, 'done', ''), ...
+    'MustChangeText', 'the flips'' rested-on record, written with the covers of now; step 2 to done; one journal line', ...
+    'MustNotChangeText', 'the flips, the label edits, the answers'' files, the library copy', ...
+    'Source', 'ruling RL77; rulings CG18, CG30, RL19, RL30', 'Decided', decidedRL77, ...
+    'Note', ['Ruling RL77 (design file 11.9): after a label save that changed the covers (TR02) and gate 1 answered again, flips that are still ' ...
+    'right could not be confirmed: their rested-on record held the old covers, so step 2 stayed out of date and gate 2 could not be answered, ' ...
+    'and saving the same flips wrote nothing (TR03). This row is that save: the flips given equal the saved flips, the covers are known, and ' ...
+    'they differ from the covers in the flips'' rested-on record. It writes only the record (the name RestedOn), with the covers of now, and ' ...
+    'the one journal line. For the person: "I looked at the faces again on the new covers, and the flips still hold". It is allowed exactly ' ...
+    'when TR07 is, and refused when TR07 is (FT03 mirrors both). The row names no change of gate 2 or of step 3: they follow the rules of decide.']);
 
 % The forbidden attempts: each must be refused and must leave every
 % fingerprint unchanged.
@@ -991,7 +1038,8 @@ rowList(end+1) = fcn_INTERNAL_transition('FT02', 'build while gate 2 is not pass
     'RefusedWhen', 'gateNotPassed', 'RefusedGate', [1 2], 'Mirrors', {'TR08'}, 'Why', 'R5', 'Source', 'R5; ruling RL18', ...
     'Note', 'Ruling RL18: the gates that can refuse a build are gates 1 and 2 (gate 2 is held while gate 1 is not passed).');
 rowList(end+1) = fcn_INTERNAL_transition('FT03', 'save flips while gate 1 is not passed (no override: Q154 A)', 'saveFaceFlips', ...
-    'RefusedWhen', 'gateNotPassed', 'RefusedGate', 1, 'Mirrors', {'TR07'}, 'Why', 'R5', 'Source', 'R5; Q154 A, D015', 'Note', '');
+    'RefusedWhen', 'gateNotPassed', 'RefusedGate', 1, 'Mirrors', {'TR07', 'TR19'}, 'Why', 'R5', 'Source', 'R5; Q154 A, D015; ruling RL77', ...
+    'Note', 'Ruling RL77: row TR19 (the same flips saved again on changed covers) is refused when TR07 is, so this row mirrors both.');
 rowList(end+1) = fcn_INTERNAL_transition('FT04', 'any write to the library copy other than TR11', 'anyWrite', ...
     'RefusedWhen', 'libraryWriteNotCommit', 'Mirrors', {'TR11'}, ...
     'Why', 'the working copy exists so the library is never half-edited', 'Source', 'ruling RL19', ...
@@ -1177,7 +1225,7 @@ end
 
 % (struct() would spread the list of keys over several entries, so it is
 % set by itself)
-tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-28a');
+tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-28b');
 tables.ReviewKeys = reviewKeys;
 tables.Words = words;
 

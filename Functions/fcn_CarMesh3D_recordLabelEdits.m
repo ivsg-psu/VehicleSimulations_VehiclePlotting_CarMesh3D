@@ -29,14 +29,22 @@ function [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, options)
 %   4. It never removes or replaces what it cannot account for: a file
 %      that is there but cannot be read is not written over, and an empty
 %      list of edits is refused. (Today the painter removes the file when
-%      no edit is left. Removing a person's file is not done here; that
-%      is left for an action of layer 4 to decide.)
+%      no edit is left. Here the file is never removed: with FlagSetAside
+%      it is moved aside, see 5.)
+%   5. FlagSetAside (ruling RL65, "removing every label edit"): the file is
+%      MOVED, inside the vehicle's folder, to
+%      removedAtCommit\<yyyy-MM-dd_HHmmss_SSS>\labelEdits_<ID>.mat, and one
+%      journal line is added. The folder removedAtCommit is left out of the
+%      folder's listing (fcn_CarMesh3D_recordFolderFingerprint), so a commit
+%      does not carry it. A second set-aside never writes over the first.
+%      With no file, nothing is done. A file that cannot be read is left
+%      where it is (info.Refused).
 %   A name a person gave an edit is kept: the edits are written exactly
 %   as given (work item W009).
 %
 % FORMAT:
 %
-%       [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, (Edits=edits), (Who=name), (FigNum=figNum))
+%       [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, (Edits=edits), (FlagSetAside=false), (Who=name), (FigNum=figNum))
 %
 % INPUTS:
 %
@@ -51,6 +59,9 @@ function [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, options)
 %      Edits: the edits to write, a cell array of edit structures. Not
 %      given (or []): the file is only read. Note that {} is not "not
 %      given": it asks to write an empty list, which is refused.
+%
+%      FlagSetAside: true to move the file aside (rule 5 above). Not to be
+%      given with Edits (refused). Default false.
 %
 %      Who: who is saving, for the journal. Default: the computer's user
 %      name. A caller in a window must pass Who: today's windows write
@@ -74,7 +85,8 @@ function [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, options)
 %           NumEmptyFilter: how many of them have no picking filter
 %           Fingerprint: the fingerprint of what the file holds ('' with
 %               no file), as fcn_CarMesh3D_recordFingerprints gives it
-%           FlagWritten: true when this call wrote the file
+%           FlagWritten: true when this call wrote the file, or moved it
+%               aside
 %           Refused: why the edits given were not written ('' when they
 %               were written, when nothing needed writing, or when none
 %               were given)
@@ -85,6 +97,8 @@ function [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, options)
 %               was given by fcn_CarMesh3D_recordJournal, and the caller
 %               may add the line later. Saving the same edits again does
 %               not add it: that write is skipped.
+%           SetAsideFile: where the file was moved to, a full path ('' when
+%               this call moved nothing)
 %
 % DEPENDENCIES:
 %
@@ -110,17 +124,20 @@ function [edits, info] = fcn_CarMesh3D_recordLabelEdits(folder, options)
 %   %   % those of fcn_CarMesh3D_paintLabels (its saveEdits, loadEdits and
 %   %   % fcn_INTERNAL_sameEdits), which keeps its own until the painter is
 %   %   % switched over (plan step P5)
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_recordLabelEdits
+%   % * Added FlagSetAside: the file is moved aside, never removed
+%   %   % (drafted with Claude; ruling RL65)
 
 % TO-DO:
 %
-% 2026_12_27 by Sean Brennan, sbrennan@psu.edu
-% - In fcn_CarMesh3D_recordLabelEdits
-%   % * Who removes the file when no edit is left (today the painter
-%   %   % does): to be decided with the layer-4 action that saves edits
+% (none)
 
 arguments
     folder
     options.Edits = []      % The edits to write; [] (not given) to only read
+    options.FlagSetAside = false   % True: move the file aside (RL65)
     options.Who = ''        % Who is saving; '' for the computer's user name
     options.FigNum = []     % Not used; -1 for fast mode
 end
@@ -187,7 +204,27 @@ fingerprintNow = [];   % ([]: not worked out yet)
 
 % Write? ([] means no edits were given; {} is an empty list, given)
 flagGiven = ~(isnumeric(options.Edits) && isempty(options.Edits));
-if flagGiven
+flagSetAside = isscalar(options.FlagSetAside) && logical(options.FlagSetAside);
+asideFile = '';
+if flagSetAside
+    % Move the file aside (RL65); nothing is removed
+    if flagGiven
+        refused = 'Edits and FlagSetAside cannot both be given: nothing was written.';
+    elseif flagExists && ~flagReadable
+        refused = 'The label edits file is there but cannot be read: it is not moved. Look at the file first.';
+    elseif flagExists
+        before = fcn_CarMesh3D_recordFingerprints(folder, FigNum=-1);
+        [asideFile, refused] = fcn_INTERNAL_moveAside(folder, editsFile, shortName);
+        if isempty(refused)
+            flagWritten = true;
+            fingerprintNow = '';
+            [~, journalInfo] = fcn_CarMesh3D_recordJournal(folder, Action='label edits set aside', File=shortName, ...
+                Before=before.Labels, After='', Who=char(options.Who), FigNum=-1);
+            flagJournalWritten = journalInfo.FlagWritten;
+            [edits, flagExists, flagReadable] = fcn_INTERNAL_readEdits(editsFile);
+        end
+    end
+elseif flagGiven
     newEdits = options.Edits;
     refused = fcn_INTERNAL_whyRefused(newEdits, filterFields, flagExists, flagReadable);
     % (written only when it changes: the same edits leave the file as it
@@ -209,13 +246,14 @@ if flagGiven
     end
 end
 
-if isempty(fingerprintNow)
+% ('' is "no file", as after a set-aside; [] is "not worked out yet")
+if isnumeric(fingerprintNow)
     fingerprintsNow = fcn_CarMesh3D_recordFingerprints(folder, FigNum=-1);
     fingerprintNow = fingerprintsNow.Labels;
 end
 info = struct('Exists', flagExists, 'Readable', flagReadable, 'NumEdits', numel(edits), ...
     'NumEmptyFilter', nnz(fcn_INTERNAL_isEmptyFilter(edits, filterFields)), 'Fingerprint', fingerprintNow, ...
-    'FlagWritten', flagWritten, 'Refused', refused, 'FlagJournalWritten', flagJournalWritten);
+    'FlagWritten', flagWritten, 'Refused', refused, 'FlagJournalWritten', flagJournalWritten, 'SetAsideFile', asideFile);
 
 %% Any debugging?
 % (nothing is plotted: FigNum is used only for fast mode)
@@ -254,6 +292,31 @@ if isempty(folder) || isempty(vehicleID) || ~isfolder(folder)
     error('CarMesh3D:noFolder', 'folder must be a vehicle''s folder that exists: "%s" is not one.', folder);
 end
 end % Ends fcn_INTERNAL_folderAndID
+
+%% fcn_INTERNAL_moveAside
+function [asideFile, refused] = fcn_INTERNAL_moveAside(folder, editsFile, shortName)
+% Moves the edits file into a new folder removedAtCommit\<time>\ inside the
+% vehicle's folder. A folder name already taken gets a number, so nothing is
+% ever written over. asideFile '' and the reason when it was not moved.
+asideFile = '';
+refused = '';
+stamp = char(datetime('now', 'Format', 'yyyy-MM-dd_HHmmss_SSS'));
+asideFolder = fullfile(folder, 'removedAtCommit', stamp);
+number = 1;
+while isfolder(asideFolder)
+    number = number + 1;
+    asideFolder = fullfile(folder, 'removedAtCommit', sprintf('%s_%d', stamp, number));
+end
+[flagMade, problem] = mkdir(asideFolder);
+if flagMade
+    [flagMoved, problem] = movefile(editsFile, fullfile(asideFolder, shortName));
+    if flagMoved && ~isfile(editsFile)
+        asideFile = fullfile(asideFolder, shortName);
+        return;
+    end
+end
+refused = sprintf('The label edits file could not be moved aside: %s', problem);
+end % Ends fcn_INTERNAL_moveAside
 
 %% fcn_INTERNAL_readEdits
 function [edits, flagExists, flagReadable] = fcn_INTERNAL_readEdits(editsFile)

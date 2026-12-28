@@ -21,21 +21,23 @@ function [state, info] = fcn_CarMesh3D_actionCommit(workingFolder, libraryFolder
 %     older files over newer ones.
 %
 % WHAT IT DOES, in this order:
-%   1. The sync (fcn_CarMesh3D_recordFolder, 'sync', with cache\ carried
+%   1. The journal (ruling RL62): the working copy's journal lines are
+%      carried into the LIBRARY's journal FIRST. The journal is outside the
+%      folder's fingerprint, so the library does not read as changed. If
+%      they cannot be carried (a journal cannot be read or written),
+%      info.Broken says so and the action STOPS with nothing else touched
+%      (ruling RL71): the library's files and the working copy are as they
+%      were, and the same commit can be tried again.
+%   2. The sync (fcn_CarMesh3D_recordFolder, 'sync', with cache\ carried
 %      too): the library's files a commit carries are made equal to the
 %      working copy's. A file removed in the working copy is moved aside
 %      inside the library by layer 1, never removed. The start record
 %      never goes to the library (decision D023: layer 1's list).
-%   2. The check: the library's whole-folder fingerprint must now equal
+%   3. The check: the library's whole-folder fingerprint must now equal
 %      the working copy's as it was at the start. If it does not, the
 %      action STOPS: the working copy is left as it is, so that nothing
-%      is lost, and info.Broken says so.
-%   3. The journal (ruling RL62): the working copy's journal lines are
-%      carried into the LIBRARY's journal, then the commit's own line is
-%      added there (fcn_CarMesh3D_recordJournal, twice). If they cannot be
-%      carried (a journal cannot be read or written), info.Broken says so,
-%      the commit's line says it too, and the commit goes on: the working
-%      copy's journal goes with it to the Recycle Bin.
+%      is lost, and info.Broken says so. When it does, the commit's own
+%      journal line is added in the library.
 %   4. The working copy goes to the Recycle Bin
 %      (fcn_CarMesh3D_recordFolder, 'recycle'). If the bin refuses, the
 %      folder is left where it is, and the action stops and says so.
@@ -119,13 +121,13 @@ function [state, info] = fcn_CarMesh3D_actionCommit(workingFolder, libraryFolder
 %           Steps: what was done, in order, as sentences
 %           FlagLibraryCommitted: true once the sync was made (from then
 %               on nothing is undone)
-%           FlagLibraryEqualsWorkingCopy: true when the check of step 2
+%           FlagLibraryEqualsWorkingCopy: true when the check of step 3
 %               held
 %           LibraryFingerprintBefore, LibraryFingerprintAfter: the
 %               library's whole-folder fingerprint before and after
 %           FlagJournalWritten: the commit's own line was added
 %           FlagJournalCarried: true when the working copy's journal lines
-%               are all in the library's journal (step 3)
+%               are all in the library's journal (step 1)
 %           JournalLinesNotCarried: how many lines of the working copy's
 %               journal were not carried (0 when carried)
 %           CarriedLines: the lines carried, as a table
@@ -163,6 +165,10 @@ function [state, info] = fcn_CarMesh3D_actionCommit(workingFolder, libraryFolder
 %   %   % RL62 (its journal line) and RL68
 %   % * Ruling RL62 built: the working copy's journal lines are carried
 %   %   % to the library (ruling RL71)
+%   % * A journal that cannot be carried stops the action before the
+%   %   % working copy is recycled (ruling RL71)
+%   % * The journal is carried BEFORE the sync, so that a failed carry
+%   %   % leaves everything else untouched and the commit can be retried
 
 % TO-DO:
 %
@@ -275,7 +281,8 @@ info.CarriedLines = [];
 if flagDryRun
     info.DryRun = struct('FlagAllowed', context.FlagAllowed, 'Reason', context.Reason, 'Steps', {cell(1, 0)}, 'Folder', []);
     if context.FlagAllowed
-        info.DryRun.Steps = {sprintf('make the files of %s equal to those of %s (the files a commit carries, and cache\\)', libraryFolder, workingFolder), ...
+        info.DryRun.Steps = {'carry the working copy''s journal lines into the library''s journal', ...
+            sprintf('make the files of %s equal to those of %s (the files a commit carries, and cache\\)', libraryFolder, workingFolder), ...
             'check that the library''s whole-folder fingerprint equals the working copy''s', ...
             'add the commit''s journal line in the library', ...
             sprintf('send %s to the Recycle Bin', workingFolder), ...
@@ -286,14 +293,42 @@ if flagDryRun
         end
     end
 elseif context.FlagAllowed
-    % (the check of step 2 needs the working copy's whole-folder
+    % (the check of step 3 needs the working copy's whole-folder
     % fingerprint; without it nothing is written)
     if ~(workingBefore.Exists && workingBefore.FlagComplete)
         info.Refused = sprintf(['Stopped before anything was written: the working copy''s whole-folder fingerprint is not complete ' ...
             '(could not be read: %s), so the library could not be shown equal to it afterwards.'], strjoin(workingBefore.Unreadable, ', '));
     end
 
-    % 1. The sync: the library's carried files made equal to the working copy's
+    % 1. The journal: the working copy's lines carried to the library
+    % (RL62), before anything else is written. A failed carry stops the
+    % action with everything else untouched (RL71)
+    if isempty(info.Refused)
+        [~, carryInfo] = fcn_CarMesh3D_recordJournal(libraryFolder, CarryFrom=workingFolder, FigNum=-1);
+        info.CarriedLines = carryInfo.CarriedLines;
+        % (carried: both journals read, and every line of the working
+        % copy's is now in the library's)
+        flagCarried = carryInfo.Readable && carryInfo.SourceReadable;
+        if flagCarried
+            workingLines = fcn_CarMesh3D_recordJournal(workingFolder, FigNum=-1);
+            libraryLines = fcn_CarMesh3D_recordJournal(libraryFolder, FigNum=-1);
+            flagCarried = all(ismember(workingLines, libraryLines));
+        end
+        info.FlagJournalCarried = flagCarried;
+        if ~flagCarried
+            info.JournalLinesNotCarried = workingBefore.JournalLines;
+            if isnan(info.JournalLinesNotCarried)
+                info.JournalLinesNotCarried = 0;
+            end
+            info.Broken{end+1} = ['Ruling RL62 promises that the working copy''s journal is carried to the library: it could not be ' ...
+                '(a journal cannot be read or written).'];
+            info.Refused = sprintf(['Stopped: the working copy''s journal could not be carried into the library''s journal. The library ' ...
+                'was not committed, and the working copy was kept, at %s. Try the commit again when both journals can be read and written.'], ...
+                workingFolder);
+        end
+    end
+
+    % 2. The sync: the library's carried files made equal to the working copy's
     if isempty(info.Refused)
         [info.Sync, problem] = fcn_INTERNAL_recordFolder('sync', workingFolder, 'Target', libraryFolder, 'CarryToo', carryToo, 'Who', who);
         info.FilesWritten = [info.FilesWritten, fcn_INTERNAL_names(info.Sync, 'FilesCopied')];
@@ -306,7 +341,7 @@ elseif context.FlagAllowed
         end
     end
 
-    % 2. The check: the library equals the working copy
+    % 3. The check: the library equals the working copy
     if isempty(info.Refused)
         [libraryNow, libraryNowInfo] = fcn_CarMesh3D_recordFolderFingerprint(libraryFolder, FigNum=-1);
         info.LibraryFingerprintAfter = char(libraryNow.Fingerprint);
@@ -322,32 +357,10 @@ elseif context.FlagAllowed
         end
     end
 
-    % 3. The journal: the working copy's lines carried to the library
-    % (RL62), then the commit's own line there
+    % (the commit's own journal line, in the library)
     if isempty(info.Refused)
-        [~, carryInfo] = fcn_CarMesh3D_recordJournal(libraryFolder, CarryFrom=workingFolder, FigNum=-1);
-        info.CarriedLines = carryInfo.CarriedLines;
-        % (carried: both journals read, and nothing left that the library
-        % does not hold: a second carry has nothing to add)
-        flagCarried = carryInfo.Readable && carryInfo.SourceReadable;
-        if flagCarried && ~carryInfo.FlagWritten
-            workingLines = fcn_CarMesh3D_recordJournal(workingFolder, FigNum=-1);
-            libraryLines = fcn_CarMesh3D_recordJournal(libraryFolder, FigNum=-1);
-            flagCarried = all(ismember(workingLines, libraryLines));
-        end
-        info.FlagJournalCarried = flagCarried;
-        notCarriedText = '';
-        if ~flagCarried
-            info.JournalLinesNotCarried = workingBefore.JournalLines;
-            if isnan(info.JournalLinesNotCarried)
-                info.JournalLinesNotCarried = 0;
-            end
-            notCarriedText = '; the working copy''s journal was not carried';
-            info.Broken{end+1} = ['Ruling RL62 promises that the working copy''s journal is carried to the library: it could not be ' ...
-                '(a journal cannot be read or written); it goes with the working copy to the Recycle Bin.'];
-        end
         [~, journalInfo] = fcn_CarMesh3D_recordJournal(libraryFolder, Action=journalAction, ...
-            File=sprintf('from the working copy, %d file(s)%s', numel(workingBefore.Files), notCarriedText), ...
+            File=sprintf('from the working copy, %d file(s)', numel(workingBefore.Files)), ...
             Before=info.LibraryFingerprintBefore, After=info.LibraryFingerprintAfter, Who=who, FigNum=-1);
         info.FlagJournalWritten = logical(journalInfo.FlagWritten);
         if journalInfo.FlagWritten

@@ -14,6 +14,12 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_processGather
 %   % * First write (drafted with Claude)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processGather
+%   % * Ruling RL78 (drafted with Claude): the fact
+%   %   % Review.QuestionFingerprints: its shape in every gathering; no
+%   %   % entry at depth 'quick' and for a damaged folder; at depth 'full'
+%   %   % layer 2's fingerprints, or none known on a stand-in mesh
 
 % TO-DO:
 %
@@ -99,6 +105,8 @@ assert(isempty(facts.FaceFlips.CoversFingerprint) && ~facts.FaceFlips.FlagRecord
 assert(all([facts.Gate.FlagSkipped]) && ~any([facts.Gate.Ran]));
 assert(~facts.LabelFingerprintsKnown && isempty(facts.LabelFingerprints.Covers) && isempty(facts.LabelFingerprints.Names));
 assert(isnan(facts.FaceFlips.NumMissing) && ~facts.Files.MeshForms.Labeled.FlagAsked);
+% (quick: no review question's fingerprint is known: there is no entry, RL78)
+assert(isstruct(facts.Review.QuestionFingerprints) && isequal(size(facts.Review.QuestionFingerprints), [1 0]));
 % (the library was not given)
 assert(~facts.Library.FlagGiven && ~facts.Library.FlagKnown && ~facts.Commit.FlagLibraryChangedKnown);
 % (the raw mesh is not looked for anywhere else: CG28)
@@ -214,6 +222,32 @@ else
     assert(factsFull.Review.FlagAnswersMatchKnown == reviewNow.FlagAnswersMatchKnown);
     assert(~factsFull.Review.FlagAnswersMatchKnown || factsFull.Review.FlagAnswersMatch == reviewNow.FlagAnswersMatch);
 end
+% (ruling RL78: the fingerprint an answer to each review question would
+% rest on NOW. One entry per question layer 2 lists for that mesh, in its
+% order; on a stand-in mesh (the two cases of the stopgap) none is known,
+% each with the reason; else each is layer 2's, known or not; 'realism'
+% is never known today: it reads another vehicle's mesh)
+questionsNow = factsFull.Review.QuestionFingerprints;
+assert(numel(questionsNow) == numel(reviewNow.Checks) && numel(questionsNow) >= 7);
+assert(all(strcmp({questionsNow.Key}, {reviewNow.Checks.Key})) && all(strcmp({questionsNow.Assessment}, {reviewNow.Checks.Assessment})));
+reviewListNow = fcn_CarMesh3D_reviewChecks(TurnedOff={}, FigNum=-1);
+reviewKeysNow = reshape(cellstr(reviewListNow.Key), 1, []);
+assert(all(ismember(reviewKeysNow, {questionsNow.Key})));
+if factsFull.Files.MeshForms.Display.FlagFallback || (isempty(factsFull.BuildRecord) && factsFull.LabelEdits.Exists)
+    assert(~any([questionsNow.FlagKnown]) && all(cellfun(@isempty, {questionsNow.Fingerprint})));
+    assert(all(strcmp({questionsNow.Reason}, factsFull.NotKnown{strcmp(factsFull.NotKnown(:, 1), 'Review.FlagAnswersMatchKnown'), 2})));
+else
+    assert(isequal([questionsNow.FlagKnown], [reviewNow.Checks.FlagKnown]) && all(strcmp({questionsNow.Fingerprint}, {reviewNow.Checks.Fingerprint})));
+    assert(any([questionsNow.FlagKnown]) && all(cellfun(@(text) numel(text) == 64, {questionsNow([questionsNow.FlagKnown]).Fingerprint})));
+    % (a saved answer matches exactly when its saved fingerprint is the one given here)
+    for ithAnswer = 1:numel(reviewNow.Answers)
+        oneQuestion = questionsNow(strcmp({questionsNow.Assessment}, reviewNow.Answers(ithAnswer).Assessment) & strcmp({questionsNow.Key}, reviewNow.Answers(ithAnswer).Key));
+        assert(isscalar(oneQuestion) && reviewNow.Answers(ithAnswer).FlagMatches == (oneQuestion.FlagKnown && strcmp(oneQuestion.Fingerprint, reviewNow.Answers(ithAnswer).SavedFingerprint)));
+    end
+end
+realismNow = questionsNow(strcmp({questionsNow.Key}, 'realism'));
+assert(isscalar(realismNow) && ~realismNow.FlagKnown && isempty(realismNow.Fingerprint) && ~isempty(realismNow.Reason));
+fprintf(1, 'The review''s questions: %d, the fingerprint of %d known now\n', numel(questionsNow), nnz([questionsNow.FlagKnown]));
 % (gate 2 says that its memo is emptied, and what that costs: RL35)
 assert(~isempty(factsFull.Gate(2).Note) && isempty(factsFull.Gate(1).Note) && factsFull.FlagSteady);
 fprintf(1, 'The review: %d answered, %d compared, %d matching; match %d (known %d); checks not known: %s\n', reviewNow.NumAnswered, ...
@@ -934,6 +968,8 @@ assert(factsDamaged.FaceFlips.Exists && ~factsDamaged.FaceFlips.Readable && ~fac
 % (the answers: no gate answer, no key and no approval may be read from them)
 assert(factsDamaged.Answers.Exists && ~factsDamaged.Answers.Readable && ~factsDamaged.Answers.FlagKnown && isempty(factsDamaged.AnswerKeys) ...
     && ~factsDamaged.Review.FlagApproved && ~factsDamaged.Review.FlagRestedOnKnown);
+% (and no review question's fingerprint is given: no entry, RL78)
+assert(isempty(factsDamaged.Review.QuestionFingerprints));
 % (the two rested-on records: damaged is "not known", not "no record")
 assert(factsDamaged.RestedOn.FlipsExists && ~factsDamaged.RestedOn.FlipsReadable && ~factsDamaged.RestedOn.FlagFlipsKnown && isempty(factsDamaged.RestedOn.Flips));
 assert(factsDamaged.RestedOn.StartExists && ~factsDamaged.RestedOn.StartReadable && ~factsDamaged.RestedOn.FlagStartKnown && isempty(factsDamaged.RestedOn.Start));
@@ -1170,8 +1206,24 @@ assert(isFlag(facts.Lamps.FlagCountsKnown) && isCount(facts.Lamps.NumLampFaces) 
 assert(facts.Lamps.FlagCountsKnown == ~isnan(facts.Lamps.NumLampFaces) && facts.Lamps.FlagCountsKnown == ~isnan(facts.Lamps.NumWithoutKind));
 assert(facts.Lamps.FlagCountsKnown || (~facts.Lamps.FlagEveryLampHasKind && isempty(facts.Lamps.CountsMeshForm)));
 reviewFields = {'FlagApproved', 'NumReviewAnswered', 'FlagAnswersMatch', 'FlagAnswersMatchKnown', 'NotKnownChecks', 'MeshForm', 'FlagSkipped', ...
-    'FlagRestedOnMatches', 'FlagRestedOnKnown'};
+    'FlagRestedOnMatches', 'FlagRestedOnKnown', 'QuestionFingerprints'};
 assert(isequal(fieldnames(facts.Review)', reviewFields));
+% (ruling RL78: the fingerprint an answer to each review question would
+% rest on now. One row of entries, each known with a fingerprint and no
+% reason, or not known with a reason and no fingerprint; no entry unless
+% the review's checks were run, which needs depth 'full'; no question twice)
+questions = facts.Review.QuestionFingerprints;
+assert(isstruct(questions) && size(questions, 1) == 1 && ismatrix(questions));
+assert(isequal(fieldnames(questions)', {'Assessment', 'Key', 'FlagKnown', 'Fingerprint', 'Reason'}));
+assert(isempty(questions) || (strcmp(facts.Depth, 'full') && strcmp(facts.Review.MeshForm, 'display')), 'Review.QuestionFingerprints has entries, and the checks were not run');
+for ithQuestion = 1:numel(questions)
+    oneQuestion = questions(ithQuestion);
+    assert(isText(oneQuestion.Assessment) && isText(oneQuestion.Key) && ~isempty(oneQuestion.Assessment) && ~isempty(oneQuestion.Key), 'Review.QuestionFingerprints(%d): its keys', ithQuestion);
+    assert(isFlag(oneQuestion.FlagKnown) && isText(oneQuestion.Fingerprint) && isText(oneQuestion.Reason), 'Review.QuestionFingerprints(%d): its classes', ithQuestion);
+    assert(oneQuestion.FlagKnown == ~isempty(oneQuestion.Fingerprint) && oneQuestion.FlagKnown == isempty(oneQuestion.Reason), ...
+        'Review.QuestionFingerprints(%d): known, fingerprint and reason disagree', ithQuestion);
+end
+assert(numel(unique(strcat({questions.Assessment}, ':', {questions.Key}))) == numel(questions));
 assert(all(cellfun(@(name) isFlag(facts.Review.(name)), {'FlagApproved', 'FlagAnswersMatch', 'FlagAnswersMatchKnown', 'FlagSkipped', 'FlagRestedOnMatches', 'FlagRestedOnKnown'})));
 assert(isCount(facts.Review.NumReviewAnswered) && isNames(facts.Review.NotKnownChecks) && any(strcmp(facts.Review.MeshForm, {'', 'display'})));
 assert(facts.Review.FlagAnswersMatchKnown || ~facts.Review.FlagAnswersMatch || ~isempty(facts.Review.NotKnownChecks));
@@ -1279,7 +1331,8 @@ facts.Files = rmfield(facts.Files, 'MeshForms');
 facts = rmfield(facts, {'LabelFingerprintsKnown', 'LabelFingerprints', 'Lamps'});
 facts.FaceFlips = rmfield(facts.FaceFlips, 'NumMissing');
 facts.Gate = rmfield(facts.Gate, {'Ran', 'Pass', 'CheckText', 'Fingerprint', 'FlagSkipped', 'Problem', 'Note'});
-facts.Review = rmfield(facts.Review, {'NumReviewAnswered', 'FlagAnswersMatch', 'FlagAnswersMatchKnown', 'NotKnownChecks', 'MeshForm', 'FlagSkipped'});
+facts.Review = rmfield(facts.Review, {'NumReviewAnswered', 'FlagAnswersMatch', 'FlagAnswersMatchKnown', 'NotKnownChecks', 'MeshForm', 'FlagSkipped', ...
+    'QuestionFingerprints'});
 end % Ends fcn_INTERNAL_quickPart
 
 %% fcn_INTERNAL_diffFields

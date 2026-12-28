@@ -380,6 +380,32 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %                and fingerprints, counting only rows that hold an answer
 %            FlagRestedOnKnown: T/F: the file holds a decision with the
 %                answers it rested on
+%            QuestionFingerprints: a 1 x N structure array, one entry per
+%                question of the review (the list of
+%                fcn_CarMesh3D_reviewChecks, in its order: today the
+%                seven keys of the tables' ReviewKeys), saying which
+%                fingerprint an answer to that question would rest on
+%                NOW (ruling RL78). An action that saves a review answer
+%                compares the fingerprint its caller hands in with this
+%                one, and refuses an answer whose fingerprint differs or
+%                whose question is not known here. Fields of each entry:
+%                    Assessment: the check's key
+%                    Key: the question's key (today the same), as in the
+%                        answers file's column Key
+%                    FlagKnown: T/F: the fingerprint was worked out, on
+%                        the 'display' mesh, and that mesh is no stand-in
+%                    Fingerprint: text, 1 x 64: the fingerprint now; ''
+%                        when FlagKnown is false
+%                    Reason: text: why it is not known; '' when it is
+%                1 x 0 (NO entry) when the review's checks were not run:
+%                depth 'quick', no 'display' mesh, an answers file that
+%                cannot be read, or an error of the checks. A QUESTION
+%                WITH NO ENTRY IS NOT KNOWN. Every entry is not known
+%                when the 'display' mesh fell back or by the stopgap
+%                above (RL37); 'realism' is not known today (it reads
+%                another vehicle's mesh). Nothing of classify or decide
+%                reads this field, and it has no row in NotKnown: each
+%                entry carries its own FlagKnown and Reason.
 %        AnswerKeys: names: the keys of the answers file that hold an
 %            answer, sorted (read with Answers.FlagKnown).
 %        Commit:
@@ -539,6 +565,12 @@ function [facts, seconds] = fcn_CarMesh3D_processGather(folder, options)
 %   %   % FlagSteady
 %   % * Fourth pass (drafted with Claude), ruling RL53: the flag
 %   %   % importInputsExist, with its twin
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processGather
+%   % * Ruling RL78 (drafted with Claude): the new fact
+%   %   % Review.QuestionFingerprints, the fingerprint an answer to each
+%   %   % review question would rest on now, or "not known" with the
+%   %   % reason. Nothing that classify or decide reads is changed
 
 % TO-DO:
 %
@@ -1200,6 +1232,15 @@ else
                     facts.Review.FlagAnswersMatch = logical(reviewFacts.FlagAnswersMatch);
                     facts.Review.FlagAnswersMatchKnown = true;
                 end
+                % (ruling RL78: the fingerprint an answer to each question
+                % would rest on now. None is given from a stand-in mesh:
+                % in the two cases of the stopgap above, reviewWhyNot is
+                % the reason the mesh is a stand-in.)
+                standInWhyNot = '';
+                if displayForm.FlagFallback || (isempty(facts.BuildRecord) && facts.LabelEdits.Exists)
+                    standInWhyNot = reviewWhyNot;
+                end
+                facts.Review.QuestionFingerprints = fcn_INTERNAL_questionFingerprints(reviewFacts.Checks, standInWhyNot);
             catch reviewError
                 reviewWhyNot = sprintf('the review''s checks stopped with an error: %s', reviewError.message);
                 if isnan(facts.Review.NumReviewAnswered)
@@ -1432,6 +1473,10 @@ facts.Lamps = struct('FlagCountsKnown', false, 'NumLampFaces', NaN, 'NumWithoutK
     'CountsMeshForm', '', 'FlagUnitsKnown', false, 'UnitsFromLabels', {cell(1, 0)}, 'UnitsInFile', {cell(1, 0)});
 facts.Review = struct('FlagApproved', false, 'NumReviewAnswered', NaN, 'FlagAnswersMatch', false, 'FlagAnswersMatchKnown', false, ...
     'NotKnownChecks', {cell(1, 0)}, 'MeshForm', '', 'FlagSkipped', false, 'FlagRestedOnMatches', false, 'FlagRestedOnKnown', false);
+% (the fingerprint each review question's answer would rest on now: no
+% entry until the review's checks are run, at depth 'full'. Ruling RL78.
+% Set by itself: struct() would spread a structure array over entries.)
+facts.Review.QuestionFingerprints = fcn_INTERNAL_questionFingerprints([], '');
 facts.AnswerKeys = cell(1, 0);
 facts.Commit = struct('ChangedFiles', {cell(1, 0)}, 'OnlyInLibrary', {cell(1, 0)}, 'Unreadable', {cell(1, 0)}, 'FlagChangedFilesKnown', false, ...
     'FlagLibraryChanged', false, 'FlagLibraryChangedKnown', false);
@@ -1526,6 +1571,35 @@ if flagKnown
     flagMatches = isequal(fcn_INTERNAL_answerLines(answers), fcn_INTERNAL_answerLines(summary.RestedOn));
 end
 end % Ends fcn_INTERNAL_restedOnMatches
+
+%% fcn_INTERNAL_questionFingerprints
+function questionFingerprints = fcn_INTERNAL_questionFingerprints(checkFacts, standInWhyNot)
+% facts.Review.QuestionFingerprints (ruling RL78): for each question of
+% the review, the fingerprint an answer to it would rest on now, from
+% what fcn_CarMesh3D_meshReviewFingerprints gave for each question
+% (checkFacts, its output Checks; [] for none: the list is then 1 x 0).
+% standInWhyNot: '' when the mesh the checks were run on is the mesh the
+% review shows; else why it is a stand-in: no fingerprint made on a
+% stand-in is given, and every entry is "not known" with that reason.
+oneQuestion = struct('Assessment', '', 'Key', '', 'FlagKnown', false, 'Fingerprint', '', 'Reason', '');
+questionFingerprints = repmat(oneQuestion, 1, numel(checkFacts));
+for ith_question = 1:numel(checkFacts)
+    questionFingerprints(ith_question).Assessment = char(checkFacts(ith_question).Assessment);
+    questionFingerprints(ith_question).Key = char(checkFacts(ith_question).Key);
+    fingerprintNow = char(checkFacts(ith_question).Fingerprint);
+    if ~isempty(standInWhyNot)
+        questionFingerprints(ith_question).Reason = standInWhyNot;
+    elseif isequal(checkFacts(ith_question).FlagKnown, true) && ~isempty(fingerprintNow)
+        questionFingerprints(ith_question).FlagKnown = true;
+        questionFingerprints(ith_question).Fingerprint = fingerprintNow;
+    else
+        questionFingerprints(ith_question).Reason = char(checkFacts(ith_question).Reason);
+        if isempty(questionFingerprints(ith_question).Reason)
+            questionFingerprints(ith_question).Reason = 'the check gave no fingerprint';
+        end
+    end
+end
+end % Ends fcn_INTERNAL_questionFingerprints
 
 %% fcn_INTERNAL_answerLines
 function lines = fcn_INTERNAL_answerLines(answers)

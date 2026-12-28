@@ -16,6 +16,11 @@
 %   %   % the state, known and not known; the library's folder and a folder
 %   %   % of kind 'other'; a held gate; no mode named; what a finding
 %   %   % locks; notices handed to a repair; gates with no check
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processAllowed
+%   % * Row TR19 of the tables (ruling RL77; drafted with Claude): the
+%   %   % state CoversMoved with its three checks; where row TR07 is
+%   %   % taken out of the table, row TR19 is taken out with it
 
 % TO-DO:
 %
@@ -98,6 +103,12 @@ facts = nominal; facts.Gate(1).AnswerFingerprint = '';
 states.NoFingerprint = fcn_INTERNAL_stateOf(facts, tables);               % (off-nominal, ON04)
 facts = nominal; facts.Files.Readable.Mesh = false;
 states.Error = fcn_INTERNAL_stateOf(facts, tables);                       % (error, ERR03)
+% (ruling RL77: the covers are no longer the covers in the flips' record,
+% gate 1 is passed again: step 2 is out of date, and only a save of the
+% flips, row TR19 when they are the same flips, makes it done again)
+facts = nominal; facts.LabelFingerprints.Covers = 'C2';
+states.CoversMoved = fcn_INTERNAL_stateOf(facts, tables);
+assert(strcmp(states.CoversMoved.Class, 'nominal') && strcmp(states.CoversMoved.Steps(2).State, 'outOfDate') && strcmp(states.CoversMoved.Gates(1).State, 'passed'));
 assert(strcmp(states.FlipsMissing.Class, 'offNominal') && strcmp(states.LibraryChanged.Class, 'offNominal') && strcmp(states.Error.Class, 'error'));
 assert(isequal({states.NoStartRecord.Findings.Code}, {'ON11'}) && isequal({states.NoFingerprint.Findings.Code}, {'ON04'}));
 assert(strcmp(states.Library.Class, 'nominal') && strcmp(states.OtherKind.Class, 'nominal'));
@@ -133,6 +144,9 @@ checks = { ...
     'TR07', 'FlipsMissing',  'saveFaceFlips',     [],     '',           true,  {'TR'}
     'FT03', 'GateOneStale',  'saveFaceFlips',     [],     '',           false, {'FT03', 'gate 1', 'it is stale', 'R5'}
     'FT03', 'GateOneFailed', 'saveFaceFlips',     [],     '',           false, {'FT03', 'it is failed'}
+    'TR19', 'CoversMoved',   'saveFaceFlips',     [],     '',           true,  {'TR'}
+    'TR19', 'CoversMoved',   'answerGate',        2,      '',           false, {'"Turn faces outward" is not done'}
+    'TR19', 'CoversMoved',   'build',             [],     '',           false, {'gate 2'}
     'TR08', 'Nominal',       'build',             [],     '',           true,  {'TR08'}
     'TR08', 'NoStartRecord', 'build',             [],     '',           true,  {'TR08'}
     'FT02', 'GateTwoFailed', 'build',             [],     '',           false, {'FT02', 'gate 2', '"Do all faces point out?"', 'it is failed'}
@@ -544,8 +558,9 @@ assert(~fcn_CarMesh3D_processAllowed(states.Nominal, 'repair', Tables=changedTab
 changedTables = tables; changedTables.Transitions(indexOf('TR08')) = [];
 [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=changedTables);
 assert(~flagAllowed && contains(reason, 'no row of the transitions table'));
-% Row TR07 taken out: saving flips is still judged, by row TR03's alternative for that key (ActionKeys, When.ActionKey)
-changedTables = tables; changedTables.Transitions(indexOf('TR07')) = [];
+% Rows TR07 and TR19 taken out (the two rows of a flips save that writes: TR19 is ruling RL77's): saving flips is still
+% judged, by row TR03's alternative for that key (ActionKeys, When.ActionKey)
+changedTables = tables; changedTables.Transitions([indexOf('TR07'), indexOf('TR19')]) = [];
 [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'saveFaceFlips', Tables=changedTables);
 assert(flagAllowed && contains(reason, 'TR03'));
 assert(~fcn_CarMesh3D_processAllowed(states.GateOneStale, 'saveFaceFlips', Tables=changedTables));
@@ -901,6 +916,8 @@ facts.Lamps = struct('FlagCountsKnown', true, 'NumLampFaces', 40, 'NumWithoutKin
     'FlagUnitsKnown', true, 'UnitsFromLabels', {{'headlampLeft', 'headlampRight'}}, 'UnitsInFile', {{'headlampLeft', 'headlampRight'}});
 facts.Review = struct('FlagApproved', true, 'NumReviewAnswered', 6, 'FlagAnswersMatch', true, 'FlagAnswersMatchKnown', true, ...
     'NotKnownChecks', {cell(1, 0)}, 'MeshForm', 'display', 'FlagSkipped', false, 'FlagRestedOnMatches', true, 'FlagRestedOnKnown', true);
+facts.Review.QuestionFingerprints = struct('Assessment', cell(1, 0), 'Key', cell(1, 0), 'FlagKnown', cell(1, 0), ...
+    'Fingerprint', cell(1, 0), 'Reason', cell(1, 0));
 facts.AnswerKeys = {'brakeLights', 'faceDirections', 'headlights', 'labels', 'lampsAndGlass', 'normals', 'overall', 'patchyLabels'};
 facts.Commit = struct('ChangedFiles', {{'labelEdits_2026_Test_Made_Up.mat'}}, 'FlagChangedFilesKnown', true, 'OnlyInLibrary', {cell(1, 0)}, ...
     'Unreadable', {cell(1, 0)}, 'FlagLibraryChanged', false, 'FlagLibraryChangedKnown', true);

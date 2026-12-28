@@ -232,6 +232,41 @@ fprintf(1, 'The fresh copy''s journal has %d line(s): %s\n', height(freshJournal
 assert(height(freshJournal) == 2 && nnz(freshJournal.Action == "working copy made") == 1, strjoin(freshJournal.Action, '; '));
 assert(isempty(findobj('Number',figNum)));
 
+%% TEST case: a journal that cannot be carried: nothing is touched, and a retry succeeds (RL71)
+figNum = 20006;
+fprintf(1,'Figure %.0f: TEST case: the library''s journal cannot be written, then can (six full gathers)\n', figNum);
+% For automatic testing only: a new file in the working copy (so that a sync
+% would show), and the library's journal made read-only, and put back
+noteName = 'testNote.txt';
+fileID = fopen(fullfile(workingFolder, noteName), 'w');
+fwrite(fileID, uint8('made by the test'));
+fclose(fileID);
+libraryBytes = fcn_INTERNAL_bytes(libraryFolder);
+libraryJournalFile = fullfile(libraryFolder, sprintf('meshHistory_%s.csv', vehicleID));
+assert(startsWith(lower(libraryJournalFile), lower(tempRoot)) && isfile(libraryJournalFile));
+fileattrib(libraryJournalFile, '-w');
+cleanupJournal = onCleanup(@() fileattrib(libraryJournalFile, '+w'));
+warningState = warning('off', 'CarMesh3D:journalNotWritten');
+cleanupWarning = onCleanup(@() warning(warningState));
+libraryJournalBefore = fcn_CarMesh3D_recordJournal(libraryFolder);
+workingBytes = fcn_INTERNAL_bytes(workingFolder);
+[state, info] = fcn_INTERNAL_act(tempRoot, @fcn_CarMesh3D_actionCommit, workingFolder, libraryFolder, 'Who', 'TESTER');
+clear cleanupJournal cleanupWarning   % (both put back)
+assert(info.FlagAllowed, 'Refused by allowed: %s', info.Refused);
+assert(~info.FlagDone && ~info.FlagLibraryCommitted && ~info.FlagJournalCarried && contains(info.Refused, 'could not be carried') ...
+    && contains(info.Refused, 'was kept'), 'Not stopped as expected: %s', info.Refused);
+assert(any(contains(info.Broken, 'RL62')) && isscalar(info.Broken), strjoin(info.Broken, ' | '));
+assert(isfolder(workingFolder) && isempty(info.Sync) && isempty(info.Recycle) && isempty(info.MakeWorkingCopy) && strcmp(state.Kind, 'working'));
+assert(isequal(fcn_INTERNAL_bytes(workingFolder), workingBytes), 'The working copy changed.');
+assert(isequal(fcn_INTERNAL_bytes(libraryFolder), libraryBytes), 'The library folder changed.');
+assert(isequal(fcn_CarMesh3D_recordJournal(libraryFolder), libraryJournalBefore));
+% (the journal is writable again: the same call succeeds)
+[~, info] = fcn_INTERNAL_act(tempRoot, @fcn_CarMesh3D_actionCommit, workingFolder, libraryFolder, 'Who', 'TESTER');
+assert(info.FlagDone && isempty(info.Refused) && isempty(info.Broken) && info.FlagJournalCarried, ...
+    'The retry: %s | %s', info.Refused, strjoin(info.Broken, ' | '));
+assert(isfile(fullfile(libraryFolder, noteName)));
+assert(isempty(findobj('Number',figNum)));
+
 %% Fast Mode Tests
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %  ______        _     __  __           _        _______        _

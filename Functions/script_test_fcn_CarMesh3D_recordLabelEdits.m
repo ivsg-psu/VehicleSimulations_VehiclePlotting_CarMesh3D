@@ -66,7 +66,7 @@ fprintf(1,'Figure %.0f: %s\n',figNum, titleString);
 % Check variable types and sizes
 assert(iscell(edits));
 assert(isstruct(info) && isscalar(info));
-assert(isequal(fieldnames(info)', {'Exists', 'Readable', 'NumEdits', 'NumEmptyFilter', 'Fingerprint', 'FlagWritten', 'Refused', 'FlagJournalWritten'}));
+assert(isequal(fieldnames(info)', {'Exists', 'Readable', 'NumEdits', 'NumEmptyFilter', 'Fingerprint', 'FlagWritten', 'Refused', 'FlagJournalWritten', 'SetAsideFile'}));
 assert(ischar(info.Fingerprint) && numel(info.Fingerprint) == 64);
 
 % Check variable values
@@ -280,6 +280,42 @@ somethingElse = 1;
 save(fullfile(otherFolder, sprintf('labelEdits_%s.mat', vehicleID)), 'somethingElse');
 [otherEdits, otherInfo] = fcn_CarMesh3D_recordLabelEdits(otherFolder);
 assert(isempty(otherEdits) && otherInfo.Exists && otherInfo.Readable && otherInfo.NumEdits == 0);
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: FlagSetAside moves the file aside, never over an earlier one (RL65)
+figNum = 20008;
+fprintf(1,'Figure %.0f: TEST case: the file moved aside, twice\n', figNum);
+asideFolderTest = fullfile(testRoot, 'aside', vehicleID);
+mkdir(asideFolderTest);
+asideEditsFile = fullfile(asideFolderTest, sprintf('labelEdits_%s.mat', vehicleID));
+[~, ~] = fcn_CarMesh3D_recordLabelEdits(asideFolderTest, Edits=originalEdits, Who='TST');
+firstBytes = fcn_INTERNAL_fileBytes(asideEditsFile);
+journalStart = fcn_CarMesh3D_recordJournal(asideFolderTest);
+[noEditsNow, firstAside] = fcn_CarMesh3D_recordLabelEdits(asideFolderTest, FlagSetAside=true, Who='TST');
+assert(isempty(noEditsNow) && firstAside.FlagWritten && firstAside.FlagJournalWritten && isempty(firstAside.Refused));
+assert(~firstAside.Exists && firstAside.NumEdits == 0 && isempty(firstAside.Fingerprint));
+assert(~isfile(asideEditsFile) && isfile(firstAside.SetAsideFile) && isequal(fcn_INTERNAL_fileBytes(firstAside.SetAsideFile), firstBytes));
+assert(contains(firstAside.SetAsideFile, [filesep 'removedAtCommit' filesep]));
+% (a second one, with other edits: both are kept)
+[~, ~] = fcn_CarMesh3D_recordLabelEdits(asideFolderTest, Edits=newEdits, Who='TST');
+secondBytes = fcn_INTERNAL_fileBytes(asideEditsFile);
+[~, secondAside] = fcn_CarMesh3D_recordLabelEdits(asideFolderTest, FlagSetAside=true, Who='TST');
+assert(secondAside.FlagWritten && ~strcmpi(secondAside.SetAsideFile, firstAside.SetAsideFile));
+assert(isequal(fcn_INTERNAL_fileBytes(firstAside.SetAsideFile), firstBytes) && isequal(fcn_INTERNAL_fileBytes(secondAside.SetAsideFile), secondBytes));
+% (one journal line per set-aside and per save)
+journalEnd = fcn_CarMesh3D_recordJournal(asideFolderTest);
+assert(height(journalEnd) == height(journalStart) + 3 && nnz(journalEnd.Action == "label edits set aside") == 2);
+assert(contains(journalEnd.Details(end), '-> (none)'));
+% (the folder's listing does not show the files moved aside)
+[~, listInfo] = fcn_CarMesh3D_recordFolderFingerprint(asideFolderTest);
+assert(~any(contains(listInfo.Files, 'labeledits_')) && nnz(startsWith(listInfo.Skipped, 'removedatcommit/')) == 2);
+% (no file: nothing is done; Edits with it: refused)
+before = fcn_INTERNAL_snapshot(testRoot);
+[~, noneAside] = fcn_CarMesh3D_recordLabelEdits(asideFolderTest, FlagSetAside=true, Who='TST');
+assert(~noneAside.Exists && ~noneAside.FlagWritten && isempty(noneAside.Refused) && isempty(noneAside.SetAsideFile));
+[~, bothAside] = fcn_CarMesh3D_recordLabelEdits(demoFolder, Edits=originalEdits, FlagSetAside=true, Who='TST');
+assert(~bothAside.FlagWritten && contains(bothAside.Refused, 'cannot both be given'));
+assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests

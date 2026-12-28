@@ -30,6 +30,10 @@
 % 2026_12_28 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_processSteps
 %   % * Version 2026-12-28a: row TR01's lists (ruling RL72)
+%   % * Version 2026-12-28b (drafted with Claude): row TR19 (ruling
+%   %   % RL77): its lists, its variant, its place in every typed-out
+%   %   % list; FT03 mirrors it; the three rows of 'saveFaceFlips' are
+%   %   % allowed under the same conditions; not yet in the case catalogue
 
 % TO-DO:
 %
@@ -55,7 +59,7 @@ assert(isequal(fieldnames(tables)', {'Steps', 'Gates', 'Transitions', 'Repairs',
 assert(isstruct(tables.Words) && isscalar(tables.Words));
 assert(isstruct(tables.Steps) && isequal(size(tables.Steps), [1 8]));
 assert(isstruct(tables.Gates) && isequal(size(tables.Gates), [1 6]));
-assert(isstruct(tables.Transitions) && isequal(size(tables.Transitions), [1 24]));
+assert(isstruct(tables.Transitions) && isequal(size(tables.Transitions), [1 25]));
 assert(isstruct(tables.Repairs) && isequal(size(tables.Repairs), [1 9]));
 assert(iscellstr(tables.ReviewKeys) && isequal(size(tables.ReviewKeys), [1 7]));
 assert(ischar(tables.Version) && isrow(tables.Version));
@@ -64,7 +68,7 @@ assert(isscalar(buildRow));
 % Check variable values: a build needs gates 1 and 2 passed, in a working
 % copy; makes step 3 done and gate 3 implied; keeps every edit and answer
 % file
-assert(strcmp(tables.Version, '2026-12-28a'));
+assert(strcmp(tables.Version, '2026-12-28b'));
 assert(strcmp(buildRow.ActionKey, 'build') && isscalar(buildRow.When) && isequal(buildRow.When.GatesPassed, [1 2]));
 assert(isequal(buildRow.When.Flags, {'isWorkingCopy'}));
 assert(isequal(buildRow.MustChange, {'Mesh', 'BuildRecord', 'Derived', 'Journal'}));
@@ -206,7 +210,7 @@ assert(isequal(fieldnames(transitions)', {'ID', 'Table', 'Action', 'ActionKey', 
     'RefusedWhen', 'RefusedGate', 'Why', 'Mirrors', 'Source', 'Decided', 'Note'}));
 actionKeys = {'makeWorkingCopy', 'saveLabelEdits', 'answerGate', 'saveFaceFlips', 'build', 'saveLampFunctions', 'approveReview', ...
     'commit', 'discard', 'repair', 'setAside', 'resume', 'importModel', 'saveReviewAnswers', 'anyWrite'};
-variants = {'', 'coversChanged', 'nothingChanged', 'coversSame', 'yesCheckPasses', 'yesCheckFails', 'no'};
+variants = {'', 'coversChanged', 'nothingChanged', 'coversSame', 'yesCheckPasses', 'yesCheckFails', 'no', 'flipsSameCoversChanged'};
 whenFlags = {'inLibrary', 'isWorkingCopy', 'noWorkingCopy', 'workingCopyWithChanges', 'meshExists', 'noMesh', 'importInputsExist', 'findingPresent', 'libraryUnchanged'};
 changeNames = {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord', 'Journal', 'Derived', 'RawMesh', 'StartRecord', 'RestedOn', ...
     'WorkingCopy', 'Library', 'SetAsideFolder', 'SetAsideFiles', 'Everything'};
@@ -345,17 +349,19 @@ assert(isempty(findobj('Number',figNum)));
 figNum = 20004;
 fprintf(1,'Figure %.0f: TEST case: the rows, against the case catalogue\n', figNum);
 repairs = tables.Repairs;
-wantedTransitions = [arrayfun(@(n) sprintf('TR%02d', n), 1:18, 'UniformOutput', false), ...
+wantedTransitions = [arrayfun(@(n) sprintf('TR%02d', n), 1:19, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('FT%02d', n), 1:6, 'UniformOutput', false)];
 wantedRepairs = arrayfun(@(n) sprintf('ON%02d', n), [1 2 4 5 6 8 9 10 11], 'UniformOutput', false);   % (ON03 and ON07 were withdrawn)
 assert(isequal({transitions.ID}, wantedTransitions));
 assert(isequal({repairs.Code}, wantedRepairs));
-assert(isequal({transitions.Table}, [repmat({'transition'}, 1, 18), repmat({'forbidden'}, 1, 6)]));
+assert(isequal({transitions.Table}, [repmat({'transition'}, 1, 19), repmat({'forbidden'}, 1, 6)]));
 % (the case catalogue's rows: its TR, FT and ON rows must be these rows,
 % but for the two lists below, which say exactly how the catalogue
-% differs. Each must be exactly right. Both are empty since 2026-12-27
-% (version d): the catalogue has rows TR18 and ON11 and no ON07.)
-rowsNotYetInCatalogue = cell(1, 0);   % here, and not in the catalogue
+% differs. Each must be exactly right. Both were empty from 2026-12-27
+% (version d): the catalogue has rows TR18 and ON11 and no ON07. Since
+% version 2026-12-28b the first holds TR19 (ruling RL77), until the
+% catalogue has cases for it.)
+rowsNotYetInCatalogue = {'TR19'};     % here, and not in the catalogue
 rowsOnlyInCatalogue = cell(1, 0);     % in the catalogue, and not here
 [~, catalogueRows] = fcn_CarMesh3D_processCases(FigNum=-1);
 catalogueIDs = {catalogueRows.ID};
@@ -379,7 +385,8 @@ for ithRow = 1:numel(catalogueRows)
 end
 % (every row added by a decision or ruling says so; no other row does)
 flagDecided = ~cellfun(@isempty, {transitions.Decided});
-assert(isequal({transitions(flagDecided).ID}, {'TR17', 'TR18'}));
+assert(isequal({transitions(flagDecided).ID}, {'TR17', 'TR18', 'TR19'}));
+assert(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR19').Decided, 'decided 2026-12-28, RL77; not yet in the design file''s table'));
 assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR17').Decided, 'D037') && contains(fcn_INTERNAL_rowOf(transitions, 'TR17').Decided, 'not yet in the design file''s tables'));
 assert(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR18').Decided, 'decided 2026-12-27, RL27; not yet in the design file''s table'));
 assert(isempty(findobj('Number',figNum)));
@@ -390,7 +397,7 @@ fprintf(1,'Figure %.0f: TEST case: the transitions'' conditions\n', figNum);
 % (the action keys, in the order of the rows)
 assert(isequal({transitions.ActionKey}, {'makeWorkingCopy', 'saveLabelEdits', 'saveLabelEdits', 'answerGate', 'answerGate', 'answerGate', ...
     'saveFaceFlips', 'build', 'saveLampFunctions', 'approveReview', 'commit', 'discard', 'repair', 'setAside', 'resume', 'saveLabelEdits', ...
-    'importModel', 'saveReviewAnswers', 'answerGate', 'build', 'saveFaceFlips', 'anyWrite', 'anyWrite', 'anyWrite'}));
+    'importModel', 'saveReviewAnswers', 'saveFaceFlips', 'answerGate', 'build', 'saveFaceFlips', 'anyWrite', 'anyWrite', 'anyWrite'}));
 % (rows that share an action key are told apart by their variants)
 transitionRows = transitions(strcmp({transitions.Table}, 'transition'));
 pairs = strcat({transitionRows.ActionKey}, ':', {transitionRows.Variant});
@@ -420,7 +427,7 @@ for ithRow = 1:numel(transitionRows)
         numChecked = numChecked + 1;
     end
 end
-assert(numChecked == 15);   % (TR02 2, TR03 4, TR07 to TR11 5, TR16 2, TR17, TR18)
+assert(numChecked == 16);   % (TR02 2, TR03 4, TR07 to TR11 5, TR16 2, TR17, TR18, TR19)
 % (by name, the lists the ruling gives)
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassed, 1) && isempty(fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassedOrImplied));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassed, [1 2]) && isempty(fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassedOrImplied));
@@ -430,11 +437,26 @@ assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR18').When.GatesPassedOrImplied
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR11').When.GatesPassedOrImplied, 1:6));
 % (the forbidden sides: the gates that can refuse a build are 1 and 2; a flips save, 1)
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').RefusedGate, [1 2]) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').Mirrors, {'TR08'}));
-assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').RefusedGate, 1) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').Mirrors, {'TR07'}));
+assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').RefusedGate, 1) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').Mirrors, {'TR07', 'TR19'}));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').RefusedGate, fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassed));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').RefusedGate, fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassed));
-assert(isequal({transitions(19:24).RefusedWhen}, {'targetGateHeld', 'gateNotPassed', 'gateNotPassed', 'libraryWriteNotCommit', 'classError', 'writerRefusesData'}));
-for ithRow = 19:24
+% TR19 (ruling RL77): the same flips saved again after the covers changed
+% since the flips' record. It is allowed exactly when TR07 is (the same
+% conditions), so it is refused when TR07 is; it is told from TR07 and
+% from TR03 by its variant; and the header says how an action finds it
+recordRow = fcn_INTERNAL_rowOf(transitions, 'TR19');
+assert(strcmp(recordRow.ActionKey, 'saveFaceFlips') && strcmp(recordRow.Variant, 'flipsSameCoversChanged') && recordRow.FlagWrites);
+assert(strcmp(recordRow.Action, 'save face flips, the flips the same and the covers changed since the flips'' record'));
+assert(isequal(recordRow.When, fcn_INTERNAL_rowOf(transitions, 'TR07').When) && isequal(recordRow.Steps, 2));
+assert(isequal(recordRow.Classes, fcn_INTERNAL_rowOf(transitions, 'TR07').Classes) && isequal(recordRow.GatesKeep, 1));
+assert(contains(recordRow.Note, 'RL77') && contains(recordRow.Source, 'RL77'));
+flipsRows = transitions(strcmp({transitions.Table}, 'transition') & strcmp({transitions.ActionKey}, 'saveFaceFlips'));
+assert(isequal({flipsRows.ID}, {'TR07', 'TR19'}) && isequal({flipsRows.Variant}, {'', 'flipsSameCoversChanged'}));
+assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR03').Note, 'TR19'));
+headerOfFunction = fileread(which('fcn_CarMesh3D_processSteps'));
+assert(contains(headerOfFunction, 'HOW AN ACTION FINDS ITS ROW FOR ''saveFaceFlips''') && contains(headerOfFunction, 'the flips given EQUAL the saved flips'));
+assert(isequal({transitions(20:25).RefusedWhen}, {'targetGateHeld', 'gateNotPassed', 'gateNotPassed', 'libraryWriteNotCommit', 'classError', 'writerRefusesData'}));
+for ithRow = 20:25
     if ~strcmp(transitions(ithRow).ActionKey, 'anyWrite')
         assert(any(strcmp({transitionRows.ActionKey}, transitions(ithRow).ActionKey)), '%s: no transition has its action key', transitions(ithRow).ID);
     end
@@ -468,6 +490,7 @@ wantedFlags = {
     'TR16', {'isWorkingCopy', 'meshExists'}
     'TR17', {'isWorkingCopy', 'noMesh', 'importInputsExist'}
     'TR18', {'isWorkingCopy'}
+    'TR19', {'isWorkingCopy'}
     };
 assert(isequal(wantedFlags(:, 1)', {transitionRows.ID}));
 for ithRow = 1:size(wantedFlags, 1)
@@ -522,11 +545,12 @@ end
 assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'ON02') && contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'hands it the finding'));
 % The steps each row works on
 assert(isequal({transitionRows.Steps}, {zeros(1,0), [1 4], [1 2 4 5], zeros(1,0), zeros(1,0), zeros(1,0), 2, 3, 5, 6, 7, zeros(1,0), zeros(1,0), ...
-    zeros(1,0), zeros(1,0), [1 4], 0, 6}));
+    zeros(1,0), zeros(1,0), [1 4], 0, 6, 2}));
 % What writes
 assert(isequal({transitions(~[transitions.FlagWrites]).ID}, {'TR03', 'TR15', 'FT01', 'FT02', 'FT03', 'FT04', 'FT05', 'FT06'}));
-% The gates a row keeps (TR07: gate 1's answer; TR08: a build never moves gate 2, D027; TR16: D025, D026)
-assert(isequal({transitions.GatesKeep}, [{zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), 1, [1 2]}, repmat({zeros(1,0)}, 1, 7), {[1 2]}, repmat({zeros(1,0)}, 1, 8)]));
+% The gates a row keeps (TR07 and TR19: gate 1's answer; TR08: a build never moves gate 2, D027; TR16: D025, D026)
+assert(isequal({transitions.GatesKeep}, [{zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), 1, [1 2]}, repmat({zeros(1,0)}, 1, 7), {[1 2]}, ...
+    repmat({zeros(1,0)}, 1, 2), {1}, repmat({zeros(1,0)}, 1, 6)]));
 assert(isempty(findobj('Number',figNum)));
 
 %% TEST case: what every row must change, must not change, may change, and its state changes (assertion b)
@@ -562,6 +586,7 @@ wantedChanges = {
     'TR17', {'RawMesh', 'Derived', 'Mesh', 'BuildRecord', 'Journal'}, {'Library', 'Labels', 'Flips', 'Lamps', 'Answers'}, {}, {'step', 0, {}, 'done', '', false}
     'TR18', {'Answers', 'Journal'}, {'Labels', 'Flips', 'Lamps', 'Mesh', 'Library'}, {}, ...
     {'step', 6, {'notDone', 'outOfDate'}, 'done', '', false; 'gate', 6, {}, '', '', false}
+    'TR19', {'RestedOn', 'Journal'}, {'Flips', 'Labels', 'Answers', 'Library'}, {}, {'step', 2, {}, 'done', '', false}
     'FT01', refused{:}
     'FT02', refused{:}
     'FT03', refused{:}
@@ -587,11 +612,11 @@ for ithRow = 1:numel(transitions)
 end
 % The journal lines (rulings RL6, RL30): one for every row that writes,
 % but for TR12 (the copy is gone); TR14 writes its line in the fresh copy
-assert(isequal([transitions.JournalLines], [1 1 0 1 1 1 1 1 1 1 1 0 1 1 0 1 1 1, 0 0 0 0 0 0]));
+assert(isequal([transitions.JournalLines], [1 1 0 1 1 1 1 1 1 1 1 0 1 1 0 1 1 1 1, 0 0 0 0 0 0]));
 % (the names the rulings added, and the rows that hold them)
 holds = @(name) {transitions(arrayfun(@(oneRow) any(strcmp([oneRow.MustChange, oneRow.MustNotChange, oneRow.MayChange], name)), transitions)).ID};
 assert(isequal(holds('RawMesh'), {'TR17'}));
-assert(isequal(holds('RestedOn'), {'TR01', 'TR07'}));
+assert(isequal(holds('RestedOn'), {'TR01', 'TR07', 'TR19'}));
 assert(isequal(holds('StartRecord'), {'TR01', 'TR11', 'TR14'}));
 assert(isequal({transitions(~cellfun(@isempty, {transitions.MayChange})).ID}, {'TR01'}) && contains(fcn_INTERNAL_rowOf(transitions, 'TR01').Note, ...
     'written only when the folder has none and a built mesh exists (D020)'));
