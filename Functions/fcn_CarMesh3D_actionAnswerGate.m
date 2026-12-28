@@ -28,7 +28,7 @@ function [state, info] = fcn_CarMesh3D_actionAnswerGate(workingFolder, libraryFo
 % AN ANSWER THAT CHANGES NOTHING (the same answer, on the same
 % fingerprint, by the same person) is not written by layer 1. That is not a
 % refusal (ruling RL79): info.Refused is '', FlagDone true,
-% info.Records.Writer.FlagWritten false, and end checks row TR03 (nothing at
+% info.Records.Writer.FlagWritten false, and end checks row TR21 (nothing at
 % all may have changed).
 %
 % FORMAT:
@@ -97,6 +97,7 @@ function [state, info] = fcn_CarMesh3D_actionAnswerGate(workingFolder, libraryFo
 %   % * First write (drafted with Claude): layer 4 of the process design,
 %   %   % rows TR04, TR05, TR06 and FT01
 %   % * A repeat that writes nothing is done, not refused (ruling RL79)
+%   % * Such a repeat is checked against its own row, TR21
 
 % TO-DO:
 %
@@ -242,9 +243,9 @@ elseif context.FlagAllowed
             if ~isempty(answerInfo.Refused)
                 info.Refused = sprintf('The answer was not saved: %s', answerInfo.Refused);
             elseif ~answerInfo.FlagWritten
-                % (not a refusal, RL79: end checks row TR03, nothing changed)
-                context.Rows = context.Tables.Transitions(strcmp({context.Tables.Transitions.ID}, 'TR03'));
-                info.RowID = 'TR03';
+                % (not a refusal, RL79: end checks this action's row for a
+                % repeat, nothing changed)
+                info.RowID = context.Rows(find(strcmp({context.Rows.Variant}, 'nothingChanged'), 1)).ID;
                 info.Steps{end+1} = 'this answer is saved already, on the same data, by the same person: nothing written';
             else
                 info.Steps{end+1} = sprintf('saved the answer %s to gate %d (%s)', answer, gate, info.Key);

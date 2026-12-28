@@ -38,7 +38,7 @@ function [state, info] = fcn_CarMesh3D_actionSaveReviewAnswers(workingFolder, li
 % a line of its own for each answer it writes (ruling RL70). Answers that
 % change nothing are skipped by layer 1; when all are, nothing is written.
 % That is not a refusal (ruling RL79): info.Refused is '', FlagDone true,
-% info.Records.Writer.FlagWritten false, and end checks row TR03 (nothing at
+% info.Records.Writer.FlagWritten false, and end checks row TR22 (nothing at
 % all may have changed).
 %
 % NOT SAVED: a comment or a score with an answer (layer 1 has no option for
@@ -114,6 +114,7 @@ function [state, info] = fcn_CarMesh3D_actionSaveReviewAnswers(workingFolder, li
 %   %   % the header says what a part-way stop leaves (ruling RL80)
 %   % * Each fingerprint handed in must equal the question's fingerprint
 %   %   % now, from the facts (ruling RL78)
+%   % * A repeat that writes nothing is checked against its own row, TR22
 
 % TO-DO:
 %
@@ -254,9 +255,9 @@ elseif context.FlagAllowed
             end
         end
         if isempty(info.Refused) && info.NumWritten == 0
-            % (not a refusal, RL79: end checks row TR03, nothing changed)
-            context.Rows = context.Tables.Transitions(strcmp({context.Tables.Transitions.ID}, 'TR03'));
-            info.RowID = 'TR03';
+            % (not a refusal, RL79: end checks this action's row for a
+            % repeat, nothing changed)
+            info.RowID = context.Rows(find(strcmp({context.Rows.Variant}, 'nothingChanged'), 1)).ID;
             info.Steps{end+1} = 'every answer is saved already, on the same data, by the same person: nothing written';
         elseif isempty(info.Refused)
             [~, journalInfo] = fcn_CarMesh3D_recordJournal(workingFolder, Action=journalAction, ...

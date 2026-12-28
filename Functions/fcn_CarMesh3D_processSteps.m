@@ -19,7 +19,9 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %
 % Rows that a decision or a ruling added, and that the design file's own
 % tables do not have yet, say so in their field Decided: step 0 and row
-% TR17 (D037), row TR18 (RL27), row TR19 (RL77).
+% TR17 (D037), row TR18 (RL27), row TR19 (RL77), row TR20 (a build that
+% changes nothing, ruled with RL83), rows TR21 to TR23 (RL79), row TR24
+% (RL86).
 %
 % FORMAT:
 %
@@ -117,6 +119,9 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %             finding; a notice handed in by the caller counts as
 %             present only for a row with FoundBy 'health' (RL44);
 %           - the row must have a RepairKey;
+%           - the row must have no RefusedReason: a repair that cannot
+%             run yet is refused, and the row's RefusedReason is the
+%             reason given (RL67: ON01, until plan step P7);
 %           - when the row has FlagNeedsStepGates true, the repair is
 %             allowed only when every step in the row's Steps would be
 %             open for its own save: every gate of that step's
@@ -177,11 +182,15 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %
 % ----------------------------------------------------------------------
 %      tables.Version: text, the date of the tables and a letter:
-%      '2026-12-28b'. '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
+%      '2026-12-28d' (row TR24, ruling RL86). '2026-12-27d' (b: rulings RL1 to RL10; c: rulings RL18 to RL32;
 %      d: rulings RL40 to RL54). '2026-12-28a': row TR01 by ruling RL72
 %      (the flips' rested-on record may change; it need not).
 %      '2026-12-28b': row TR19 by ruling RL77 (the same flips saved
-%      again on changed covers)
+%      again on changed covers). '2026-12-28c': Steps.BuildInputs (RL66);
+%      row TR08's lists and the name 'Stage1RestedOn' (RL83); rows TR20
+%      to TR23, the repeats that change nothing (RL79); the repairs' own
+%      MustChange, MayChange, MustNotChange and JournalLines (RL81) and
+%      RefusedReason (RL67)
 %
 % ----------------------------------------------------------------------
 %      tables.Words: the lists of words a reader of the tables checks a
@@ -237,7 +246,17 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           {'Script', 'Parameters', 'RawMesh', 'Mesh'}; the others
 %           none. This is the one list of "which file is which step's"
 %           (RL31): finding ON08 and a repair row's StepsFrom 'file' use
-%           it
+%           it. It is NOT the list of the build's inputs: that is
+%           BuildInputs
+%
+%           BuildInputs: for step 3, the five inputs of the build, by
+%           the names the build record
+%           (fcn_CarMesh3D_recordBuildInputs) and
+%           fcn_CarMesh3D_recordFingerprints give them: {'Labels',
+%           'Flips', 'Script', 'Parameters', 'RawMesh'} (ruling RL66).
+%           Empty for every other step. fcn_CarMesh3D_processDecide
+%           reads it for 'BuildInputs' of OutOfDateBy: step 3 is out of
+%           date when one of these differs from the build record's
 %
 %           FlagOnLadder: true for steps 1 to 7; false for step 0
 %
@@ -271,6 +290,7 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           Number 3, Key 'buildMesh', Name 'Build the mesh',
 %           FileIs 'the built mesh and its input record',
 %           Files {'Script','Parameters','RawMesh','Mesh'},
+%           BuildInputs {'Labels','Flips','Script','Parameters','RawMesh'},
 %           FlagOnLadder true, Gate 3, OpenWhenGates [1 2],
 %           OutOfDateBy {'BuildInputs'},
 %           States {'cannotStart','notDone','done','outOfDate'},
@@ -336,10 +356,10 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           States {'notChecked','passed','failed','stale'}, Note ''
 %
 % ----------------------------------------------------------------------
-%      tables.Transitions: 1 by 25: TR01 to TR19, then FT01 to FT06.
+%      tables.Transitions: 1 by 30: TR01 to TR24, then FT01 to FT06.
 %      Fields:
 %
-%           ID: 'TR01' to 'TR19', 'FT01' to 'FT06'
+%           ID: 'TR01' to 'TR24', 'FT01' to 'FT06'
 %
 %           Table: 'transition' (an allowed action) or 'forbidden' (an
 %           attempt that must be refused and must write nothing)
@@ -349,14 +369,15 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           ActionKey: the action's name for code. Several rows may share
 %           one (they are told apart by Variant). The keys:
 %                'makeWorkingCopy' (TR01)    'saveLabelEdits' (TR02, TR03, TR16)
-%                'answerGate' (TR04 to TR06, FT01)
+%                'answerGate' (TR04 to TR06, TR21, FT01)
 %                'saveFaceFlips' (TR07, TR19, FT03; and TR03)
-%                'build' (TR08, FT02)
-%                'saveLampFunctions' (TR09)  'approveReview' (TR10)
+%                'build' (TR08, TR20, TR24, FT02)
+%                'saveLampFunctions' (TR09; and TR03)
+%                'approveReview' (TR10, TR23)
 %                'commit' (TR11)             'discard' (TR12)
 %                'repair' (TR13)             'setAside' (TR14)
 %                'resume' (TR15)             'importModel' (TR17)
-%                'saveReviewAnswers' (TR18)
+%                'saveReviewAnswers' (TR18, TR22)
 %                'anyWrite' (FT04 to FT06: any action that writes)
 %
 %           ActionKeys: every action key the row covers, a list of
@@ -369,10 +390,53 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           Variant: '' or what tells this row from the others of its
 %           ActionKey. It is an outcome, known only once the action is
 %           worked out, so it never decides whether the action is
-%           allowed: 'coversChanged' (TR02), 'nothingChanged' (TR03),
-%           'coversSame' (TR16), 'yesCheckPasses' (TR04),
-%           'yesCheckFails' (TR05), 'no' (TR06),
-%           'flipsSameCoversChanged' (TR19)
+%           allowed: 'coversChanged' (TR02), 'nothingChanged' (TR03,
+%           TR20, TR21, TR22, TR23), 'coversSame' (TR16),
+%           'yesCheckPasses' (TR04), 'yesCheckFails' (TR05), 'no' (TR06),
+%           'flipsSameCoversChanged' (TR19), 'recordsRefreshed' (TR24)
+%
+%           HOW THE BUILD ACTION FINDS ROW TR24 (RL86): the Runner returned
+%           without error, a built mesh is readable, the mesh's fingerprint
+%           is what it was before the build, and the build record is missing
+%           or does not match the five inputs (Steps.BuildInputs of step 3).
+%           The action then writes the build record, the stage-1 cache's
+%           rested-on record and its one journal line, as for TR08
+%
+%           A REPEAT THAT CHANGES NOTHING (ruling RL79) is not a
+%           refusal, and every save, answer and build has a row for it,
+%           with the Variant 'nothingChanged': TR03 for the three saves
+%           of edit files (saveLabelEdits, saveFaceFlips,
+%           saveLampFunctions), TR20 for 'build', TR21 for 'answerGate',
+%           TR22 for 'saveReviewAnswers', TR23 for 'approveReview'. Each
+%           is allowed exactly when the same action with a change would
+%           be (the same When), has FlagWrites false and JournalLines 0,
+%           and names no state change. TR03, TR21, TR22 and TR23 promise
+%           that nothing at all changes ('Everything'). An action finds
+%           the row by its own ActionKey and the Variant
+%           'nothingChanged', and hands its ID to
+%           fcn_CarMesh3D_actionEnd (info.RowID) when what it was given
+%           equals what is saved, so that its writer wrote nothing:
+%             TR21  the answer given is the gate's saved answer, resting
+%                   on the same fingerprint;
+%             TR22  every review answer given is the saved one, resting
+%                   on the same fingerprints;
+%             TR23  the review is already approved, resting on the same
+%                   fingerprints.
+%
+%           HOW THE BUILD ACTION FINDS ROW TR20 (a build that changes
+%           nothing). It is known only AFTER the Runner (the vehicle's
+%           script) returns: the built mesh's fingerprint is what it was
+%           before the Runner, and the five inputs' fingerprints
+%           (Steps.BuildInputs of step 3) are those the build record
+%           already holds. Then nothing is written by the action: no
+%           build record, no rested-on record, no journal line of its
+%           own. The row promises that the built mesh, the labels, the
+%           flips, the lamp functions, the answers and the library's
+%           copy do not change. A line the vehicle's script itself wrote
+%           in the journal is handed to end as info.ScriptLines. (The
+%           mesh as it was, with inputs that differ from the record's,
+%           is NOT this row: the build did not build, and the action
+%           says so.)
 %
 %           HOW AN ACTION FINDS ITS ROW FOR 'saveFaceFlips' (RL77). The
 %           three rows are allowed under the same conditions, so the
@@ -453,7 +517,11 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %                them), 'RawMesh' (the raw mesh an import makes),
 %                'StartRecord' (the record of what the working copy
 %                started from: D023), 'RestedOn' (the record of what the
-%                flips were saved against: CG18, CG30)
+%                flips were saved against: CG18, CG30), 'Stage1RestedOn'
+%                (the record of what the stage-1 cache was made from,
+%                checks\stage1RestedOn_<ID>.mat, written by a build
+%                through fcn_CarMesh3D_recordRestedOn, kind 'stage1':
+%                rulings RL69, RL83)
 %                'WorkingCopy'    the working copy as a whole (made, made
 %                                 fresh, or gone)
 %                'Library'        any file of the library copy
@@ -521,9 +589,9 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           {'isWorkingCopy'}, everything else empty or false,
 %           AllowedWhenText 'gates 1 and 2 passed, in a working copy',
 %           Classes {'nominal','offNominal'}, Steps 3,
-%           MustChange {'Mesh','BuildRecord','Derived','Journal'},
+%           MustChange {'Mesh','Derived','Journal'},
 %           MustNotChange {'Labels','Flips','Lamps','Answers'},
-%           MayChange {},
+%           MayChange {'BuildRecord','Stage1RestedOn'},
 %           StateChanges: (step 3, from any, to 'done'), (gate 3, from
 %           any, to 'implied'), each with If '' and FlagHeld false,
 %           GatesKeep [1 2], JournalLines 1, RefusedWhen '',
@@ -606,6 +674,44 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           Transition: the row of the transitions table a repair is:
 %           'TR13'
 %
+%           MustChange, MayChange, MustNotChange, JournalLines: what
+%           THIS repair must change, may change and must not change,
+%           and how many journal lines of its own it writes (ruling
+%           RL81), with the names and the meanings the transitions use
+%           (see Transitions; 'Journal' is in MustChange when
+%           JournalLines is 1). fcn_CarMesh3D_actionEnd checks a repair
+%           against these lists of its Repairs row, and against row
+%           TR13's MustNotChange {'Library'}, which holds for every
+%           repair and is not repeated here. No name is in two of a
+%           row's lists. A repair that is refused (ON01 until P7; ON04,
+%           which has no repair; ON09 and ON10, which the repair action
+%           does not make) has empty lists and JournalLines 0:
+%                ON02  MustChange {'Journal'}; MustNotChange {'Labels',
+%                      'Flips', 'Lamps', 'Mesh', 'Answers'}: its one
+%                      line is the journal note itself
+%                ON05  MustChange {'Labels', 'Journal'}; MustNotChange
+%                      {'Flips', 'Mesh', 'Answers'}
+%                ON06  MustChange {'Flips', 'Journal'}; MayChange
+%                      {'RestedOn'} (the flips' rested-on record is
+%                      carried to the new flips only when it was a
+%                      record of the flips as they were; the row's own
+%                      words do not call for it); MustNotChange
+%                      {'Labels', 'Answers'}
+%                ON08  as row TR14: MustChange {'SetAsideFolder',
+%                      'WorkingCopy', 'StartRecord', 'Journal'};
+%                      MayChange {'BuildRecord', 'RestedOn'} (what
+%                      making the fresh copy may write: row TR01);
+%                      MustNotChange {'SetAsideFiles'}
+%                ON11  MustChange {'StartRecord', 'Journal'};
+%                      MustNotChange {'Labels', 'Flips', 'Lamps',
+%                      'Mesh', 'Answers'}
+%
+%           RefusedReason: '' for a repair that may run; else why it
+%           cannot run yet, in words. fcn_CarMesh3D_processAllowed
+%           refuses the repair of such a row and gives these words as
+%           the reason (RR5 c). ON01 only: 'making the stage-1 cache
+%           alone is not built yet (P7)' (ruling RL67)
+%
 %           From: the design file's column "From"
 %
 %           Note: '' or what is unclear
@@ -621,7 +727,9 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %           FlagAsks true, Steps 2,
 %           StepsFrom 'fixed', FoundBy 'classify', FlagDetectable true,
 %           Facts {'FaceFlips.NumMissing'}, Transition 'TR13',
-%           From 'W023, B001', Note ''
+%           MustChange {'Flips','Journal'}, MayChange {'RestedOn'},
+%           MustNotChange {'Labels','Answers'}, JournalLines 1,
+%           RefusedReason '', From 'W023, B001', Note ''
 %
 % DEPENDENCIES:
 %
@@ -676,13 +784,25 @@ function tables = fcn_CarMesh3D_processSteps(options)
 %   %   % the flips' record (it writes only the rested-on record); FT03
 %   %   % mirrors it; TR03's Note says it does not cover that case; the
 %   %   % header says how an action finds its row for 'saveFaceFlips'
+%   % * Version 2026-12-28c (drafted with Claude): ruling RL66: new
+%   %   % field Steps.BuildInputs, the five inputs of the build. Ruling
+%   %   % RL83: row TR08 has BuildRecord and the new name Stage1RestedOn
+%   %   % under MayChange. Ruling RL79: a row for every repeat that
+%   %   % changes nothing: TR20 (build), TR21 (answerGate), TR22
+%   %   % (saveReviewAnswers), TR23 (approveReview). Ruling RL81: every
+%   %   % repair row has its own MustChange, MayChange, MustNotChange and
+%   %   % JournalLines. Ruling RL67: new field Repairs.RefusedReason, set
+%   %   % for ON01
+%   % * Version 2026-12-28d (drafted with Claude): ruling RL86: new row
+%   %   % TR24, a build that leaves the mesh as it was and brings the
+%   %   % records up to date; FT02 mirrors it
 
 % TO-DO:
 %
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In fcn_CarMesh3D_processSteps
 %   % * Empty each Note as the design file settles the point it names
-%   % * Empty Decided of step 0 and of rows TR17, TR18 and TR19 once the
+%   % * Empty Decided of step 0 and of rows TR17 to TR24 once the
 %   %   % design file's tables 6.2 and 6.9 have them
 %   % * Put gate 4's "to stale" back into TR16 and TR02 when gate 4 has
 %   %   % a check (ruling RL2)
@@ -736,6 +856,9 @@ noNames = cell(1, 0);    % an empty list of names
 decidedD037 = 'decided 2026-12-27, D037; not yet in the design file''s tables';
 decidedRL27 = 'decided 2026-12-27, RL27; not yet in the design file''s table';
 decidedRL77 = 'decided 2026-12-28, RL77; not yet in the design file''s table';
+decidedRL79 = 'decided 2026-12-28, RL79; not yet in the design file''s table';
+decidedRL83 = 'decided 2026-12-28, with RL83 (a build that changes nothing); not yet in the design file''s table';
+decidedRL86 = 'decided 2026-12-28, RL86; not yet in the design file''s table';
 stepWords = {'cannotStart', 'notDone', 'done', 'outOfDate'};
 checkedGateWords = {'notChecked', 'passed', 'failed', 'stale'};
 impliedGateWords = {'notChecked', 'implied'};
@@ -746,7 +869,13 @@ impliedGateWords = {'notChecked', 'implied'};
 %
 % One line per step:
 %   {Number, Key, Name, FileIs, Files, Gate, OpenWhenGates, OutOfDateBy, Decided, Note}
+%
+% buildInputs: the five inputs of the build, by the names the build
+% record holds them under (ruling RL66); buildInputsKey: the Key of the
+% step they belong to. Every other step's BuildInputs is empty.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+buildInputs = {'Labels', 'Flips', 'Script', 'Parameters', 'RawMesh'};
+buildInputsKey = 'buildMesh';
 stepList = {
     0, 'importModel',   'Import the model',   'the first mesh exists',               noNames, 0, none, noNames,           decidedD037, ...
     ['D037: an import step before the ladder makes a new vehicle''s first mesh, and needs no labels, no flips and no gate. Ruling RL1 ' ...
@@ -872,7 +1001,8 @@ rowList(end+1) = fcn_INTERNAL_transition('TR03', 'save label edits, nothing chan
     'Note', ['Ruling RL5 (design file 11.9), newer than the row''s "step 1 done": a save with nothing changed is allowed exactly when the same save ' ...
     'with a change would be. The row covers three action keys (ActionKeys): saveLabelEdits, saveFaceFlips and saveLampFunctions. Its alternatives are ' ...
     'those of TR02 and TR16, of TR07 and of TR09, each marked with the key it is for (When.ActionKey) and its step (When.Step). ' ...
-    'No ruling says whether a save of the review''s answers with nothing changed (TR18) belongs here; it is not among the keys. ' ...
+    'Ruling RL79: the other repeats that change nothing have rows of their own, with the same Variant: a build (TR20), a gate answer (TR21), ' ...
+    'the review''s answers (TR22) and the approval (TR23). ' ...
     'This row does not cover a save of the same flips when the covers differ from the covers in the flips'' rested-on record: that is row TR19 (ruling RL77).']);
 rowList(end+1) = fcn_INTERNAL_transition('TR04', 'answer a gate Yes, its check passing', 'answerGate', ...
     'Variant', 'yesCheckPasses', 'When', answerWhen, 'AllowedWhenText', answerText, ...
@@ -906,15 +1036,19 @@ rowList(end+1) = fcn_INTERNAL_transition('TR07', 'save face flips, changed', 'sa
     'and the flips'' own) in checks\: the name RestedOn.']);
 rowList(end+1) = fcn_INTERNAL_transition('TR08', 'build', 'build', ...
     'When', fcn_INTERNAL_when('GatesPassed', 1:2, 'Flags', inCopy), 'AllowedWhenText', 'gates 1 and 2 passed, in a working copy', ...
-    'Steps', 3, 'MustChange', {'Mesh', 'BuildRecord', 'Derived'}, 'MustNotChange', {'Labels', 'Flips', 'Lamps', 'Answers'}, 'JournalLines', 1, ...
+    'Steps', 3, 'MustChange', {'Mesh', 'Derived'}, 'MayChange', {'BuildRecord', 'Stage1RestedOn'}, ...
+    'MustNotChange', {'Labels', 'Flips', 'Lamps', 'Answers'}, 'JournalLines', 1, ...
     'GatesKeep', [1 2], ...
     'StateChanges', [fcn_INTERNAL_change('step', 3, noNames, 'done', ''), fcn_INTERNAL_change('gate', 3, noNames, 'implied', '')], ...
     'MustChangeText', 'step 3 to done; the inputs'' fingerprints recorded (checks\buildInputs); gate 3 to implied; derived files rewritten', ...
     'MustNotChangeText', 'every edit and answer file', ...
-    'Source', 'R5; D015; D027; rulings RL6, RL18, RL19', ...
+    'Source', 'R5; D015; D027; rulings RL6, RL18, RL19, RL69, RL83', ...
     'Note', ['Ruling RL18, newer than the row''s "gate 2 passed": the build asks for every gate before step 3, gates 1 and 2 (with gate 1 stale, ' ...
     'gate 2 is held and a build is refused: D015). D027: a build never moves gate 2 (GatesKeep). ' ...
-    'The row names no journal line; the one line is constraint AC9''s (ruling RL6).']);
+    'The row names no journal line; the one line is constraint AC9''s (ruling RL6). ' ...
+    'Ruling RL83, newer than the row: MayChange holds BuildRecord (a rebuild from the same inputs, after the code changed, changes the mesh ' ...
+    'and not the record) and Stage1RestedOn (rulings RL69, RL83: the build also records what the stage-1 cache was made from, in ' ...
+    'checks\stage1RestedOn; it is the same when those inputs are). A build that changes nothing is row TR20.']);
 rowList(end+1) = fcn_INTERNAL_transition('TR09', 'save lamp functions', 'saveLampFunctions', ...
     'When', lampsWhen, ...
     'AllowedWhenText', 'in a working copy; gates 1 to 4 passed or implied: a gate not passed locks every later step (Q151 A, Q154 A)', ...
@@ -960,7 +1094,10 @@ rowList(end+1) = fcn_INTERNAL_transition('TR13', 'a repair (one row per repair o
     'Note', ['Ruling RL25: allowed in a nominal folder too. The caller hands it the finding, which may also be a notice of the health check (ON02, ' ...
     'which never makes a folder off-nominal: D022); its own condition, "the finding is present", guards it. No finding locks the repair action (RL21). ' ...
     'The finding handed in must have a RepairKey. MustNotChange holds only the library copy (6.8, repair rule 2); what else a repair keeps is in ' ...
-    'its row of the repair table, in words. For the repair of ON08 the working copy is set aside and made again, as TR14.']);
+    'its row of the repair table, in words. For the repair of ON08 the working copy is set aside and made again, as TR14. ' ...
+    'Ruling RL81: what each repair writes is in ITS row of the repair table (Repairs.MustChange, MayChange, MustNotChange, JournalLines), ' ...
+    'and end checks a repair against those lists and against this row''s MustNotChange; this row''s own MustChange and JournalLines say ' ...
+    'only that a repair that runs writes one journal line. Ruling RL67: a repair whose row has a RefusedReason is refused by allowed.']);
 rowList(end+1) = fcn_INTERNAL_transition('TR14', 'set a working copy aside', 'setAside', ...
     'When', fcn_INTERNAL_when('Flags', {'isWorkingCopy', 'workingCopyWithChanges'}), 'AllowedWhenText', 'a working copy with changes exists', ...
     'Classes', {'nominal', 'offNominal', 'error'}, ...
@@ -1026,17 +1163,71 @@ rowList(end+1) = fcn_INTERNAL_transition('TR19', 'save face flips, the flips the
     'they differ from the covers in the flips'' rested-on record. It writes only the record (the name RestedOn), with the covers of now, and ' ...
     'the one journal line. For the person: "I looked at the faces again on the new covers, and the flips still hold". It is allowed exactly ' ...
     'when TR07 is, and refused when TR07 is (FT03 mirrors both). The row names no change of gate 2 or of step 3: they follow the rules of decide.']);
+% (TR20 to TR23: the repeats that change nothing, one row per action key,
+% each allowed exactly when the row of the same action with a change is:
+% ruling RL79. TR03 is the same for the three saves of edit files.)
+rowList(end+1) = fcn_INTERNAL_transition('TR20', 'build, nothing changed', 'build', ...
+    'Variant', 'nothingChanged', 'FlagWrites', false, 'When', fcn_INTERNAL_when('GatesPassed', 1:2, 'Flags', inCopy), ...
+    'AllowedWhenText', 'as TR08: gates 1 and 2 passed, in a working copy', ...
+    'Steps', 3, 'MustNotChange', {'Mesh', 'Labels', 'Flips', 'Lamps', 'Answers', 'Library'}, 'JournalLines', 0, 'GatesKeep', [1 2], ...
+    'MustChangeText', 'nothing: the action writes no record and no journal line', ...
+    'MustNotChangeText', 'the built mesh, the label edits, the flips, the lamp functions, the answers, the library copy', ...
+    'Source', 'rulings RL79, RL83; D003', 'Decided', decidedRL83, ...
+    'Note', ['A build from the same inputs that gives the same mesh (the vehicle''s script says "nothing changed"). It is known only after ' ...
+    'the script returns: the built mesh''s fingerprint is what it was, and the five inputs'' fingerprints (Steps.BuildInputs) are those the build ' ...
+    'record holds. The action then writes nothing; no state changes. It is allowed exactly when TR08 is, and refused when TR08 is (FT02 mirrors ' ...
+    'both). ''Everything'' is not promised: the script may rewrite derived files with what they held, and may add a line of its own to the ' ...
+    'journal, which the action hands to end as info.ScriptLines. Lamps is in MustNotChange as in TR08.']);
+rowList(end+1) = fcn_INTERNAL_transition('TR21', 'answer a gate, nothing changed', 'answerGate', ...
+    'Variant', 'nothingChanged', 'FlagWrites', false, 'When', answerWhen, 'AllowedWhenText', ['as TR04: ' answerText], ...
+    'MustNotChange', {'Everything'}, 'JournalLines', 0, ...
+    'MustChangeText', 'nothing: no file is written', 'MustNotChangeText', 'every fingerprint, the journal', ...
+    'Source', 'ruling RL79; rulings RL19, RL26', 'Decided', decidedRL79, ...
+    'Note', ['Ruling RL79 (design file 11.9): a repeat that changes nothing is not a refusal. The answer given is the gate''s saved answer, ' ...
+    'resting on the same fingerprint: nothing is written, no journal line, and no state changes. Allowed exactly when TR04 to TR06 are.']);
+rowList(end+1) = fcn_INTERNAL_transition('TR22', 'save the review''s answers, nothing changed', 'saveReviewAnswers', ...
+    'Variant', 'nothingChanged', 'FlagWrites', false, 'When', fcn_INTERNAL_when('GatesPassedOrImplied', 1:5, 'Flags', inCopy), ...
+    'AllowedWhenText', 'as TR18: in a working copy; gates 1 to 5 passed or implied', ...
+    'Steps', 6, 'MustNotChange', {'Everything'}, 'JournalLines', 0, ...
+    'MustChangeText', 'nothing: no file is written', 'MustNotChangeText', 'every fingerprint, the journal', ...
+    'Source', 'ruling RL79; ruling RL27', 'Decided', decidedRL79, ...
+    'Note', ['Ruling RL79 (design file 11.9): every review answer given is the saved one, resting on the same fingerprints: nothing is ' ...
+    'written, no journal line, and no state changes. Allowed exactly when TR18 is.']);
+rowList(end+1) = fcn_INTERNAL_transition('TR23', 'approve the review, nothing changed', 'approveReview', ...
+    'Variant', 'nothingChanged', 'FlagWrites', false, 'When', fcn_INTERNAL_when('GatesPassedOrImplied', 1:5, 'StepsDone', 6, 'Flags', inCopy), ...
+    'AllowedWhenText', 'as TR10: in a working copy; gates 1 to 5 passed or implied; step 6 done', ...
+    'Steps', 6, 'MustNotChange', {'Everything'}, 'JournalLines', 0, ...
+    'MustChangeText', 'nothing: no file is written', 'MustNotChangeText', 'every fingerprint, the journal', ...
+    'Source', 'ruling RL79; rulings RL19, RL27', 'Decided', decidedRL79, ...
+    'Note', ['Ruling RL79 (design file 11.9): the review is already approved, resting on the same fingerprints: nothing is written, no ' ...
+    'journal line, and no state changes. Allowed exactly when TR10 is.']);
+% (TR24 is a build, like TR08 above: the mesh comes out as it was, and the
+% records are behind it)
+rowList(end+1) = fcn_INTERNAL_transition('TR24', 'build, the mesh unchanged and the records brought up to date', 'build', ...
+    'Variant', 'recordsRefreshed', 'When', fcn_INTERNAL_when('GatesPassed', 1:2, 'Flags', inCopy), ...
+    'AllowedWhenText', 'as TR08: gates 1 and 2 passed, in a working copy', ...
+    'Steps', 3, 'MustChange', {'BuildRecord'}, 'MayChange', {'Stage1RestedOn', 'Derived'}, ...
+    'MustNotChange', {'Mesh', 'Labels', 'Flips', 'Lamps', 'Answers'}, 'JournalLines', 1, 'GatesKeep', [1 2], ...
+    'StateChanges', [fcn_INTERNAL_change('step', 3, noNames, 'done', ''), fcn_INTERNAL_change('gate', 3, noNames, 'implied', '')], ...
+    'MustChangeText', 'step 3 to done; the inputs'' fingerprints recorded (checks\buildInputs); gate 3 to implied; one journal line', ...
+    'MustNotChangeText', 'the built mesh and every edit and answer file', ...
+    'Source', 'ruling RL86; rulings RL69, RL83', 'Decided', decidedRL86, ...
+    'Note', ['Ruling RL86: the inputs changed and the build gives the mesh it gave before (the same flips in another order, say). ' ...
+    'TR08 promises a changed mesh and TR20 writes nothing, so without this row every later build was refused. It is known only after the ' ...
+    'script returns: see Variant ''recordsRefreshed''. It is allowed exactly when TR08 is, and refused when TR08 is (FT02 mirrors it).']);
 
 % The forbidden attempts: each must be refused and must leave every
 % fingerprint unchanged.
 rowList(end+1) = fcn_INTERNAL_transition('FT01', 'answer a gate that is held', 'answerGate', ...
-    'RefusedWhen', 'targetGateHeld', 'Mirrors', {'TR04', 'TR05', 'TR06'}, ...
+    'RefusedWhen', 'targetGateHeld', 'Mirrors', {'TR04', 'TR05', 'TR06', 'TR21'}, ...
     'Why', 'D011: a gate not passed holds everything below', 'Source', 'D011; R7; ruling RL26', ...
     'Note', ['Ruling RL26: answering a gate that has no check (gates 3 to 6) is refused as well; that condition is on the rows this one mirrors ' ...
     '(When.FlagTargetGateAutomatic), and has no forbidden row of its own.']);
 rowList(end+1) = fcn_INTERNAL_transition('FT02', 'build while gate 2 is not passed', 'build', ...
-    'RefusedWhen', 'gateNotPassed', 'RefusedGate', [1 2], 'Mirrors', {'TR08'}, 'Why', 'R5', 'Source', 'R5; ruling RL18', ...
-    'Note', 'Ruling RL18: the gates that can refuse a build are gates 1 and 2 (gate 2 is held while gate 1 is not passed).');
+    'RefusedWhen', 'gateNotPassed', 'RefusedGate', [1 2], 'Mirrors', {'TR08', 'TR20', 'TR24'}, 'Why', 'R5', 'Source', 'R5; ruling RL18', ...
+    'Note', ['Ruling RL18: the gates that can refuse a build are gates 1 and 2 (gate 2 is held while gate 1 is not passed). ' ...
+    'Rows TR20 (a build that changes nothing) and TR24 (the mesh unchanged, the records brought up to date) are refused when TR08 is, ' ...
+    'so this row mirrors all three.']);
 rowList(end+1) = fcn_INTERNAL_transition('FT03', 'save flips while gate 1 is not passed (no override: Q154 A)', 'saveFaceFlips', ...
     'RefusedWhen', 'gateNotPassed', 'RefusedGate', 1, 'Mirrors', {'TR07', 'TR19'}, 'Why', 'R5', 'Source', 'R5; Q154 A, D015; ruling RL77', ...
     'Note', 'Ruling RL77: row TR19 (the same flips saved again on changed covers) is refused when TR07 is, so this row mirrors both.');
@@ -1071,6 +1262,33 @@ notDetectable = {'ON09'};
 % gates as its own save does (FlagNeedsStepGates is true for them;
 % ruling RL51): remove an edit (ON05), drop unmatched flips (ON06).
 needsStepGates = {'ON05', 'ON06'};
+% What each repair writes (ruling RL81), with the names the transitions
+% use. One line per repair that runs:
+%   {Code, MustChange, MayChange, MustNotChange, JournalLines}
+% A repair that is not here has empty lists and writes no journal line:
+% ON01 (refused until P7), ON04 (no repair), ON09 and ON10 (the repair
+% action does not make them). 'Journal' is put into MustChange from
+% JournalLines, as for a transition. Row TR13's MustNotChange, the
+% library's copy, holds for every repair and is not repeated.
+%   ON02: the journal note is the one line; no file changes.
+%   ON05: the label edits (or, when no edit is left, the file moved aside).
+%   ON06: the flips; the flips' rested-on record only when it was a record
+%         of the flips as they were (MayChange: the row's words do not
+%         call for it; the repair action carries it forward).
+%   ON08: as row TR14, with what making the fresh copy may write (TR01).
+%   ON11: the start record.
+repairWrites = {
+    'ON02', noNames,                                         noNames,                     {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'}, 1
+    'ON05', {'Labels'},                                      noNames,                     {'Flips', 'Mesh', 'Answers'},                    1
+    'ON06', {'Flips'},                                       {'RestedOn'},                {'Labels', 'Answers'},                           1
+    'ON08', {'SetAsideFolder', 'WorkingCopy', 'StartRecord'}, {'BuildRecord', 'RestedOn'}, {'SetAsideFiles'},                               1
+    'ON11', {'StartRecord'},                                 noNames,                     {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'}, 1
+    };
+% The repairs that cannot run yet, with the reason allowed gives (ruling
+% RL67): {Code, RefusedReason}
+repairRefused = {
+    'ON01', 'making the stage-1 cache alone is not built yet (P7)'
+    };
 noItem = {'', none, ''};
 repairList = {
     'ON01', 'S', 'the stage-1 cache is missing, cannot be read, or holds no usable mesh, while the built mesh is present', ...
@@ -1080,7 +1298,9 @@ repairList = {
     ['Ruling RL23, newer than the row''s "none needed": with no readable stage-1 cache the covers are not known, so the repair is its own action ' ...
     'through TR13: make the cache again. It needs no gate and asks nothing. Ruling RL47: the finding covers every case in which the stage-1 form ' ...
     'was asked for and fell back beside a built mesh. Ruling RL22 (it reverses RL8''s half): a stale cache is no finding; ' ...
-    'it is a derived file, never read when stale (D021). Steps: none; it touches no step''s files.']
+    'it is a derived file, never read when stale (D021). Steps: none; it touches no step''s files. ' ...
+    'Ruling RL67: the cache cannot be made alone before plan step P7, so until then the repair row stays and allowed refuses it ' ...
+    '(RefusedReason); this reverses nothing in RL23.']
     'ON02', 'C', 'an edit file''s fingerprint changed and the journal has no line for it', ...
     'the state the fingerprints give', noItem, ...
     'add a journal line "changed outside, seen at ..."', 'journalNote', '', true, false, none, 'file', 'health', ...
@@ -1156,7 +1376,7 @@ words.StateChangeIf = {'answered'};
 % The steps as a structure array. (struct() would spread a cell array
 % over several entries, so each field is set by itself.)
 numSteps = size(stepList, 1);
-steps = repmat(struct('Number', 0, 'Key', '', 'Name', '', 'FileIs', '', 'Files', [], 'FlagOnLadder', false, 'Gate', 0, ...
+steps = repmat(struct('Number', 0, 'Key', '', 'Name', '', 'FileIs', '', 'Files', [], 'BuildInputs', [], 'FlagOnLadder', false, 'Gate', 0, ...
     'OpenWhenGates', none, 'OutOfDateBy', [], 'States', [], 'Decided', '', 'Note', ''), 1, numSteps);
 for ithStep = 1:numSteps
     steps(ithStep).Number = stepList{ithStep, 1};
@@ -1164,6 +1384,10 @@ for ithStep = 1:numSteps
     steps(ithStep).Name = stepList{ithStep, 3};
     steps(ithStep).FileIs = stepList{ithStep, 4};
     steps(ithStep).Files = stepList{ithStep, 5};
+    steps(ithStep).BuildInputs = noNames;
+    if strcmp(stepList{ithStep, 2}, buildInputsKey)
+        steps(ithStep).BuildInputs = buildInputs;
+    end
     steps(ithStep).FlagOnLadder = stepList{ithStep, 1} >= 1;
     steps(ithStep).Gate = stepList{ithStep, 6};
     steps(ithStep).OpenWhenGates = stepList{ithStep, 7};
@@ -1198,7 +1422,8 @@ end
 numRepairs = size(repairList, 1);
 repairs = repmat(struct('Code', '', 'EvidenceClass', '', 'Finding', '', 'NextTo', '', 'NextKind', '', 'NextNumber', none, 'NextWord', '', ...
     'Repair', '', 'RepairKey', '', 'ClearedBy', '', 'FlagNeedsRepair', false, 'FlagNeedsStepGates', false, 'FlagAsks', false, 'Steps', none, 'StepsFrom', '', ...
-    'FoundBy', '', 'FlagDetectable', true, 'Facts', [], 'Transition', 'TR13', 'From', '', 'Note', ''), 1, numRepairs);
+    'FoundBy', '', 'FlagDetectable', true, 'Facts', [], 'Transition', 'TR13', 'MustChange', [], 'MayChange', [], 'MustNotChange', [], ...
+    'JournalLines', 0, 'RefusedReason', '', 'From', '', 'Note', ''), 1, numRepairs);
 for ithRepair = 1:numRepairs
     repairs(ithRepair).Code = repairList{ithRepair, 1};
     repairs(ithRepair).EvidenceClass = repairList{ithRepair, 2};
@@ -1219,13 +1444,33 @@ for ithRepair = 1:numRepairs
     repairs(ithRepair).FoundBy = repairList{ithRepair, 13};
     repairs(ithRepair).FlagDetectable = ~any(strcmp(notDetectable, repairList{ithRepair, 1}));
     repairs(ithRepair).Facts = repairList{ithRepair, 14};
+    % (what the repair writes; empty lists and no journal line for a
+    % repair that is not in the list: ruling RL81)
+    repairs(ithRepair).MustChange = noNames;
+    repairs(ithRepair).MayChange = noNames;
+    repairs(ithRepair).MustNotChange = noNames;
+    writesPlace = find(strcmp(repairWrites(:, 1), repairList{ithRepair, 1}), 1);
+    if ~isempty(writesPlace)
+        repairs(ithRepair).MustChange = repairWrites{writesPlace, 2};
+        repairs(ithRepair).MayChange = repairWrites{writesPlace, 3};
+        repairs(ithRepair).MustNotChange = repairWrites{writesPlace, 4};
+        repairs(ithRepair).JournalLines = repairWrites{writesPlace, 5};
+        if isequal(repairs(ithRepair).JournalLines, 1)
+            repairs(ithRepair).MustChange{end+1} = 'Journal';
+        end
+    end
+    % (why it cannot run yet; '' when it can: ruling RL67)
+    refusedPlace = find(strcmp(repairRefused(:, 1), repairList{ithRepair, 1}), 1);
+    if ~isempty(refusedPlace)
+        repairs(ithRepair).RefusedReason = repairRefused{refusedPlace, 2};
+    end
     repairs(ithRepair).From = repairList{ithRepair, 15};
     repairs(ithRepair).Note = repairList{ithRepair, 16};
 end
 
 % (struct() would spread the list of keys over several entries, so it is
 % set by itself)
-tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-28b');
+tables = struct('Steps', steps, 'Gates', gates, 'Transitions', rowList, 'Repairs', repairs, 'ReviewKeys', [], 'Words', [], 'Version', '2026-12-28d');
 tables.ReviewKeys = reviewKeys;
 tables.Words = words;
 

@@ -28,6 +28,12 @@ function [state, info] = fcn_CarMesh3D_actionEnd(context, info, options)
 %       action stopped part-way);
 %   (b) carried lines: those in info.CarriedLines (a commit carries the
 %       working copy's journal: ruling RL62). Allowed;
+%   (s) the script's lines: those in info.ScriptLines, the lines the
+%       vehicle's own script wrote in the journal while the action ran it
+%       (a build writes one, "built", with no file name in its Details).
+%       Allowed ONLY for a row whose ActionKey is 'build' or
+%       'importModel'; for any other row, lines handed in so are a broken
+%       promise, named, and account for nothing;
 %   (c) every other line must be a record writer's line for something the
 %       row lets change: its Details is "<File>: <Before> -> <After>", and
 %       the file is the one the EDIT HERE block gives for a name of the
@@ -73,7 +79,17 @@ function [state, info] = fcn_CarMesh3D_actionEnd(context, info, options)
 %          ('' for an action that writes none).
 %      CarriedLines: the lines the action carried into JournalFolder's
 %          journal, as fcn_CarMesh3D_recordJournal returns them ([] for
-%          none).
+%          none). For a commit; not for a script's lines.
+%      ScriptLines: the lines the vehicle's own script wrote in
+%          JournalFolder's journal while the action ran it: either the
+%          lines themselves, as fcn_CarMesh3D_recordJournal returns them
+%          (a table; preferred: each accounts for one equal new line, as
+%          a carried line does), or their count (one number N: the first
+%          N new lines that are neither the action's own, nor carried,
+%          nor a record writer's for a name the row lets change, are
+%          taken as the script's). [] or 0 for none. Only for a row whose
+%          ActionKey is 'build' or 'importModel' (see THE JOURNAL'S
+%          LINES).
 %      SetAsideFolder: where a set-aside copy went (for the names
 %          SetAsideFolder and SetAsideFiles of row TR14).
 %      RowID: the ID of the row whose promises are checked, when the
@@ -86,10 +102,12 @@ function [state, info] = fcn_CarMesh3D_actionEnd(context, info, options)
 % context.WorkingFolder and context.LibraryFolder:
 %      Labels, Flips, Mesh, RawMesh   the working copy's watched
 %          fingerprint of that file (by what the file holds)
-%      Lamps, Answers, BuildRecord, RestedOn   the working copy's file
-%          lampFunctions_<ID>.csv, checks\review_<ID>.mat,
-%          checks\buildInputs_<ID>.mat, checks\flipsRestedOn_<ID>.mat, by
-%          the fingerprint of its bytes ('' when there is no such file)
+%      Lamps, Answers, BuildRecord, RestedOn, Stage1RestedOn   the working
+%          copy's file lampFunctions_<ID>.csv, checks\review_<ID>.mat,
+%          checks\buildInputs_<ID>.mat, checks\flipsRestedOn_<ID>.mat,
+%          checks\stage1RestedOn_<ID>.mat (what the stage-1 cache was made
+%          from: rulings RL69, RL83), by the fingerprint of its bytes (''
+%          when there is no such file)
 %      StartRecord   the working copy's start record, as
 %          fcn_CarMesh3D_recordRestedOn reads it (the whole record: what
 %          it holds, when and by whom it was written)
@@ -195,6 +213,11 @@ function [state, info] = fcn_CarMesh3D_actionEnd(context, info, options)
 %   % * Ruling RL70: JournalLines counts the action's own lines; every
 %   %   % other new line must be a record writer's for a name the row lets
 %   %   % change, or a carried line (RL62)
+%   % * Ruling RL83 (drafted with Claude): the name Stage1RestedOn in the
+%   %   % EDIT HERE block. New input info.ScriptLines: the lines the
+%   %   % vehicle's own script wrote, allowed only for a row whose
+%   %   % ActionKey is 'build' or 'importModel' (they were handed in as
+%   %   % CarriedLines, a field meant for commits)
 
 % TO-DO:
 %
@@ -286,10 +309,15 @@ end
 % THE THIRD COLUMN is also how a journal line is matched to a name (ruling
 % RL70): the file a record writer names in its line's Details. So the
 % watched names and the start record give their file too.
-% (The four file names are those of fcn_CarMesh3D_recordFiles,
-% fcn_CarMesh3D_recordBuildInputs and fcn_CarMesh3D_recordRestedOn; this
-% function's test compares them with what those functions write.)
+% (The five file names are those of fcn_CarMesh3D_recordFiles,
+% fcn_CarMesh3D_recordBuildInputs and fcn_CarMesh3D_recordRestedOn, kinds
+% 'flips' and 'stage1'; this function's test compares them with what
+% those functions write.)
+% scriptLineKeys: the ActionKey of the rows for which the vehicle's own
+% script may have written journal lines (info.ScriptLines): the actions
+% that run that script.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+scriptLineKeys = {'build', 'importModel'};
 evidenceList = { ...
     'Labels',         'watched',     'labeledits_%s.mat'; ...
     'Flips',          'watched',     'faceflips_%s.mat'; ...
@@ -299,6 +327,7 @@ evidenceList = { ...
     'Answers',        'file',        'checks/review_%s.mat'; ...
     'BuildRecord',    'file',        'checks/buildinputs_%s.mat'; ...
     'RestedOn',       'file',        'checks/flipsrestedon_%s.mat'; ...
+    'Stage1RestedOn', 'file',        'checks/stage1restedon_%s.mat'; ...
     'StartRecord',    'start',       'workingcopystart_%s.mat'; ...
     'Library',        'library',     ''; ...
     'WorkingCopy',    'copy',        ''; ...
@@ -314,7 +343,7 @@ evidenceList = { ...
 defaults = {'FlagDone', false; 'Refused', ''; 'Broken', cell(1, 0); 'NotChecked', cell(1, 0); 'FilesWritten', cell(1, 0); ...
     'JournalLinesAdded', NaN; 'StateBefore', []; 'Seconds', 0; 'FlagDryRun', false; 'FlagAllowed', false; 'Reason', ''; ...
     'RowID', ''; 'FolderAfter', ''; 'JournalFolder', ''; 'JournalLinesBefore', []; 'SetAsideFolder', ''; 'ClassAfter', ''; ...
-    'JournalAction', ''; 'CarriedLines', []};
+    'JournalAction', ''; 'CarriedLines', []; 'ScriptLines', []};
 for ith_default = 1:size(defaults, 1)
     if ~isfield(info, defaults{ith_default, 1})
         info.(defaults{ith_default, 1}) = defaults{ith_default, 2};
@@ -466,8 +495,24 @@ else
                     end
                 end
 
+                % The lines the vehicle's own script wrote: only for a row
+                % of an action that runs that script. Handed in for any
+                % other row, they are named and account for nothing
+                scriptLines = info.ScriptLines;
+                flagScriptGiven = (istable(scriptLines) && height(scriptLines) > 0) ...
+                    || (isnumeric(scriptLines) && isscalar(scriptLines) && scriptLines > 0);
+                if ~flagScriptGiven && ~isempty(scriptLines) && ~(isnumeric(scriptLines) && isscalar(scriptLines)) && ~istable(scriptLines)
+                    info.Broken{end+1} = sprintf(['The action handed in lines of the vehicle''s script (info.ScriptLines) that are neither a table of ' ...
+                        'journal lines nor one count: they account for nothing (row %s).'], row.ID);
+                    scriptLines = [];
+                elseif flagScriptGiven && ~any(strcmp(row.ActionKey, scriptLineKeys))
+                    info.Broken{end+1} = sprintf(['The action handed in lines of the vehicle''s script (info.ScriptLines) for row %s, whose action "%s" ' ...
+                        'runs no script: only a row of %s may have them. They account for nothing.'], row.ID, row.ActionKey, strjoin(scriptLineKeys, ' or '));
+                    scriptLines = [];
+                end
+
                 [numOwn, foreign] = fcn_INTERNAL_sortLines(journalFolder, linesBefore, info.JournalLinesAdded, ...
-                    char(info.JournalAction), info.CarriedLines, allowedFiles);
+                    char(info.JournalAction), info.CarriedLines, allowedFiles, scriptLines);
                 if ~flagStopped && numOwn ~= row.JournalLines
                     info.Broken{end+1} = sprintf('The journal of %s gained %d line(s) of the action''s own; row %s promises exactly %d.', ...
                         journalFolder, numOwn, row.ID, row.JournalLines);
@@ -550,12 +595,13 @@ listing.Skipped = folderInfo.Skipped;
 end % Ends fcn_INTERNAL_listFolder
 
 %% fcn_INTERNAL_sortLines
-function [numOwn, foreign] = fcn_INTERNAL_sortLines(journalFolder, linesBefore, linesAdded, ownAction, carriedLines, allowedFiles)
+function [numOwn, foreign] = fcn_INTERNAL_sortLines(journalFolder, linesBefore, linesAdded, ownAction, carriedLines, allowedFiles, scriptLines)
 % The lines a journal gained (the last linesAdded of it), sorted: numOwn,
 % how many are the action's own (their Action is ownAction); foreign, the
-% lines that are neither its own, nor carried, nor a record writer's line
-% naming one of allowedFiles (small letters, forward slashes), each as
-% text.
+% lines that are neither its own, nor carried, nor the vehicle's script's
+% (scriptLines: a table of lines, or a count, or [] for none), nor a
+% record writer's line naming one of allowedFiles (small letters, forward
+% slashes), each as text.
 numOwn = 0;
 foreign = cell(1, 0);
 if linesAdded <= 0
@@ -563,13 +609,24 @@ if linesAdded <= 0
 end
 journal = fcn_CarMesh3D_recordJournal(journalFolder, FigNum=-1);
 newLines = journal(linesBefore + 1:end, :);
-% (each carried line accounts for one equal new line)
-if istable(carriedLines)
-    for ith_line = 1:height(carriedLines)
-        flagSame = newLines.Time == carriedLines.Time(ith_line) & newLines.Who == carriedLines.Who(ith_line) ...
-            & newLines.Action == carriedLines.Action(ith_line) & newLines.Details == carriedLines.Details(ith_line);
-        newLines(find(flagSame, 1), :) = [];
+% (each carried line, and each line of the script given as a line,
+% accounts for one equal new line)
+accountedFor = {carriedLines, scriptLines};
+for ith_list = 1:numel(accountedFor)
+    theseLines = accountedFor{ith_list};
+    if istable(theseLines)
+        for ith_line = 1:height(theseLines)
+            flagSame = newLines.Time == theseLines.Time(ith_line) & newLines.Who == theseLines.Who(ith_line) ...
+                & newLines.Action == theseLines.Action(ith_line) & newLines.Details == theseLines.Details(ith_line);
+            newLines(find(flagSame, 1), :) = [];
+        end
     end
+end
+% (the script's lines given as a count: that many of the lines that
+% nothing else accounts for)
+numScriptLeft = 0;
+if isnumeric(scriptLines) && isscalar(scriptLines) && scriptLines > 0
+    numScriptLeft = scriptLines;
 end
 for ith_line = 1:height(newLines)
     if ~isempty(ownAction) && strcmp(char(newLines.Action(ith_line)), ownAction)
@@ -578,6 +635,10 @@ for ith_line = 1:height(newLines)
     end
     named = regexp(char(newLines.Details(ith_line)), '^([^:]+): ', 'tokens', 'once');
     if isempty(named) || ~any(strcmp(strrep(lower(named{1}), '\', '/'), allowedFiles))
+        if numScriptLeft > 0
+            numScriptLeft = numScriptLeft - 1;
+            continue;
+        end
         foreign{end+1} = sprintf('Action "%s", Details "%s".', char(newLines.Action(ith_line)), char(newLines.Details(ith_line))); %#ok<AGROW>
     end
 end

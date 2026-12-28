@@ -71,7 +71,11 @@ function [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(state, actionKey, 
 %      and is PRESENT: among state.Findings; or among the Notices handed
 %      in, and then ONLY for a row whose FoundBy is 'health' (ruling
 %      RL44: a caller cannot make any other finding present by naming
-%      it). When that row has FlagNeedsStepGates true (the repair changes
+%      it). A REPAIR THAT CANNOT RUN YET IS REFUSED HERE, by the table
+%      (ruling RL67): when that row has a RefusedReason, the repair is
+%      refused and the reason gives those words (ON01: "making the
+%      stage-1 cache alone is not built yet (P7)"). When that row has
+%      FlagNeedsStepGates true (the repair changes
 %      a step's own file), the repair also needs the gates of each step
 %      of the row's Steps, as that step's own save does: every gate of
 %      its OpenWhenGates passed or implied and not held (ruling RL51).
@@ -179,6 +183,11 @@ function [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(state, actionKey, 
 %   %   % that changes a step's file needs that step's gates; the tables'
 %   %   % words and version are checked; the lines that read the debug
 %   %   % settings are gone (the function is held to the purity words)
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processAllowed
+%   % * Ruling RL67 (drafted with Claude): a repair whose row of the
+%   %   % repair table has a RefusedReason is refused, with those words
+%   %   % (ON01 until plan step P7)
 
 % TO-DO:
 %
@@ -767,8 +776,9 @@ function unmet = fcn_INTERNAL_findingUnmet(state, tables, target, presentCodes)
 % is named by Target; it must be present (among the state's findings, or
 % a notice of the health check: the caller of this function has already
 % dropped every other notice), be a row of the repair table with a
-% RepairKey, and, when its row has FlagNeedsStepGates true, each step of
-% the row's Steps must have its gates as for its own save (ruling RL51)
+% RepairKey and no RefusedReason (ruling RL67), and, when its row has
+% FlagNeedsStepGates true, each step of the row's Steps must have its
+% gates as for its own save (ruling RL51)
 unmet = cell(1, 0);
 if ~(ischar(target) && ~isempty(target))
     unmet{end+1} = 'the finding to repair was not named (Target= its code)';
@@ -787,6 +797,13 @@ if ~any(strcmp(presentCodes, target))
 end
 if isempty(repairRow.RepairKey)
     unmet{end+1} = sprintf('the finding %s has no repair of its own (%s)', target, repairRow.Repair);
+end
+% (a repair that cannot run yet: the table's own words are the reason;
+% ruling RL67. Tables of an older form have no such field: nothing is
+% refused by it then)
+refusedReason = fcn_INTERNAL_text(fcn_INTERNAL_field(repairRow, 'RefusedReason', ''));
+if ~isempty(refusedReason)
+    unmet{end+1} = sprintf('the repair of %s cannot run: %s', target, refusedReason);
 end
 if isequal(repairRow.FlagNeedsStepGates, true)
     stepRows = tables.Steps;

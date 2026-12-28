@@ -25,6 +25,7 @@
 % 2026_12_28 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_actionAnswerGate
 %   % * First write (drafted with Claude)
+%   % * The repeat that writes nothing is checked against row TR21
 
 % TO-DO:
 %
@@ -137,7 +138,7 @@ assert(info.FlagDone && isempty(info.Broken), 'Refused "%s"; broken: %s', info.R
 assert(strcmp(info.RowID, 'TR04') && info.JournalLinesAdded == 1 && strcmp(state.Gates(1).State, 'passed') && ~state.Gates(2).FlagHeld);
 everythingBefore = fcn_INTERNAL_bytes(testRoot);
 [~, info] = fcn_INTERNAL_act(tempRoot, @fcn_CarMesh3D_actionAnswerGate, workingFolder, libraryFolder, 1, 'Yes', 'Who', 'TESTER');
-assert(info.FlagDone && isempty(info.Refused) && isempty(info.Broken) && strcmp(info.RowID, 'TR03') && info.JournalLinesAdded == 0 ...
+assert(info.FlagDone && isempty(info.Refused) && isempty(info.Broken) && strcmp(info.RowID, 'TR21') && info.JournalLinesAdded == 0 ...
     && ~info.Records.Writer.FlagWritten, '%s | %s', info.Refused, strjoin(info.Broken, ' | '));
 assert(isequal(fcn_INTERNAL_bytes(testRoot), everythingBefore), 'A repeated answer changed a file.');
 [state, info] = fcn_INTERNAL_act(tempRoot, @fcn_CarMesh3D_actionAnswerGate, workingFolder, libraryFolder, 2, 'Yes', 'Who', 'TESTER');

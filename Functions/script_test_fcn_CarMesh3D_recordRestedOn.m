@@ -12,6 +12,10 @@
 % 2026_12_27 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_recordRestedOn
 %   % * First write (drafted with Claude)
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_recordRestedOn
+%   % * The 'stage1' kind (ruling RL69; drafted with Claude)
 
 % TO-DO:
 %
@@ -373,6 +377,30 @@ for ithKind = 1:numel(badKinds)
     end
 end
 assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
+assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
+
+%% TEST case: the 'stage1' kind: what the stage-1 cache was made from
+figNum = 20010;
+fprintf(1,'Figure %.0f: TEST case: the stage1 record\n', figNum);
+stageFolder = fullfile(testRoot, 'stage', vehicleID);
+mkdir(stageFolder);
+stageShort = fullfile('checks', sprintf('stage1RestedOn_%s.mat', vehicleID));
+madeFrom = struct('Flips', repmat('a', 1, 64), 'RawMesh', repmat('b', 1, 64), 'Script', repmat('c', 1, 64), 'Parameters', repmat('d', 1, 64));
+[noRecord, noInfo] = fcn_CarMesh3D_recordRestedOn(stageFolder, 'stage1');
+assert(isempty(noRecord) && ~noInfo.Exists && endsWith(noInfo.File, stageShort));
+[stageRecord, stageInfo] = fcn_CarMesh3D_recordRestedOn(stageFolder, 'stage1', Fingerprints=madeFrom, Who='TST');
+assert(stageInfo.FlagWritten && stageInfo.FlagJournalWritten && strcmp(stageRecord.Kind, 'stage1') && isequal(stageRecord.Fingerprints, madeFrom));
+assert(isfile(fullfile(stageFolder, stageShort)));
+assert(isequal(fcn_CarMesh3D_recordRestedOn(stageFolder, 'stage1'), stageRecord));
+stageJournal = fcn_CarMesh3D_recordJournal(stageFolder);
+assert(height(stageJournal) == 1 && stageJournal.Action(end) == "stage-1 cache rested-on recorded" ...
+    && startsWith(stageJournal.Details(end), string(stageShort) + ": (none) -> "));
+% (the same again writes nothing; the other kinds are not touched)
+before = fcn_INTERNAL_snapshot(testRoot);
+[~, againStage] = fcn_CarMesh3D_recordRestedOn(stageFolder, 'stage1', Fingerprints=madeFrom);
+assert(~againStage.FlagWritten && isempty(againStage.Refused));
+assert(isempty(fcn_INTERNAL_changedFiles(before, fcn_INTERNAL_snapshot(testRoot))));
+assert(isempty(fcn_CarMesh3D_recordRestedOn(stageFolder, 'flips')) && isempty(fcn_CarMesh3D_recordRestedOn(stageFolder, 'start')));
 assert(numel(findall(groot, 'Type', 'figure')) == numFiguresBefore);   % (no figure was made)
 
 %% Fast Mode Tests

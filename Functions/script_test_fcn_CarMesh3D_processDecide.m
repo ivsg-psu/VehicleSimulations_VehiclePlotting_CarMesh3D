@@ -15,6 +15,11 @@
 %   %   % the flags in the state; facts that are not known give no state,
 %   %   % with no option and no error; step 0; steps 4, 6 and 7; findings
 %   %   % that do not lock the step whose action clears them
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processDecide
+%   % * Ruling RL66 (drafted with Claude): the build's inputs are the
+%   %   % tables' Steps.BuildInputs; Steps.Files no longer decides them;
+%   %   % tables with no BuildInputs are refused
 
 % TO-DO:
 %
@@ -728,14 +733,25 @@ facts = nominal; facts.FaceFlips.NumMissing = 3;
 changedTables = tables; changedTables.Repairs(indexON06).ClearedBy = '';
 state = fcn_INTERNAL_decide(facts, changedTables);
 assert(state.Steps(2).FlagOpen && state.Steps(1).FlagOpen);
-% The build's inputs are the tables' (Steps.Files): with the labels in no
-% step's files, a changed label file does not put the build out of date
+% The build's inputs are the tables' (Steps.BuildInputs of step 3, ruling
+% RL66): with the labels taken out of that list, a changed label file
+% does not put the build out of date
 facts = nominal; facts.Fingerprints.Labels = 'L2';
 state = fcn_INTERNAL_decide(facts, tables);
 assert(strcmp(state.Steps(3).State, 'outOfDate'));
-changedTables = tables; changedTables.Steps(2).Files = cell(1, 0); changedTables.Steps(5).Files = cell(1, 0);
+assert(isequal(tables.Steps(4).BuildInputs, {'Labels', 'Flips', 'Script', 'Parameters', 'RawMesh'}));
+changedTables = tables; changedTables.Steps(4).BuildInputs = {'Flips', 'Script', 'Parameters', 'RawMesh'};
 state = fcn_INTERNAL_decide(facts, changedTables);
 assert(strcmp(state.Steps(3).State, 'done'));
+% (Steps.Files keeps its own meaning, which file is which step's, and no
+% longer decides the build's inputs: with the labels in no step's Files,
+% the build is still out of date)
+changedTables = tables; changedTables.Steps(2).Files = cell(1, 0); changedTables.Steps(5).Files = cell(1, 0);
+state = fcn_INTERNAL_decide(facts, changedTables);
+assert(strcmp(state.Steps(3).State, 'outOfDate'));
+% (tables with no BuildInputs are of an older form: refused)
+olderTables = tables; olderTables.Steps = rmfield(olderTables.Steps, 'BuildInputs');
+assert(strcmp(fcn_INTERNAL_errorOf(@() fcn_INTERNAL_decide(nominal, olderTables)), 'CarMesh3D:badInput'));
 % A held gate in a step's OpenWhenGates does not open it (RR1): step 4
 % opening on gate 3 alone stays closed while gate 3, implied, is held by gate 2
 facts = nominal; facts.Gate(2).Answer = 'No';

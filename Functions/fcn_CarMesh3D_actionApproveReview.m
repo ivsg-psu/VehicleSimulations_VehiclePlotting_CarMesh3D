@@ -28,7 +28,7 @@ function [state, info] = fcn_CarMesh3D_actionApproveReview(workingFolder, librar
 % approved"); the action adds no second one. The same approval given again
 % by the same person is not written. That is not a refusal (ruling RL79):
 % info.Refused is '', FlagDone true, info.Records.Writer.FlagWritten false,
-% and end checks row TR03 (nothing at all may have changed).
+% and end checks row TR23 (nothing at all may have changed).
 %
 % NOT DONE HERE: the readable report review_<ID>.md of the Model Reviewer.
 %
@@ -95,6 +95,7 @@ function [state, info] = fcn_CarMesh3D_actionApproveReview(workingFolder, librar
 %   %   % row TR10, rulings RL3 and RL27
 %   % * A repeat that writes nothing is done, not refused (ruling RL79);
 %   %   % the refusal for a Status of stale is removed (ruling RL80)
+%   % * A repeat that writes nothing is checked against its own row, TR23
 
 % TO-DO:
 %
@@ -214,9 +215,9 @@ elseif context.FlagAllowed
             if ~isempty(decideInfo.Refused)
                 info.Refused = sprintf('The approval was not saved: %s', decideInfo.Refused);
             elseif ~decideInfo.FlagWritten
-                % (not a refusal, RL79: end checks row TR03, nothing changed)
-                context.Rows = context.Tables.Transitions(strcmp({context.Tables.Transitions.ID}, 'TR03'));
-                info.RowID = 'TR03';
+                % (not a refusal, RL79: end checks this action's row for a
+                % repeat, nothing changed)
+                info.RowID = context.Rows(find(strcmp({context.Rows.Variant}, 'nothingChanged'), 1)).ID;
                 info.Steps{end+1} = 'this approval is saved already, on the same answers, by the same person: nothing written';
             else
                 info.Steps{end+1} = 'saved the approval, with the answers it rests on';

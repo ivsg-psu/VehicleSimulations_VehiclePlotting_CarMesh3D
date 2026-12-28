@@ -34,6 +34,14 @@
 %   %   % RL77): its lists, its variant, its place in every typed-out
 %   %   % list; FT03 mirrors it; the three rows of 'saveFaceFlips' are
 %   %   % allowed under the same conditions; not yet in the case catalogue
+%   % * Version 2026-12-28c (drafted with Claude): Steps.BuildInputs
+%   %   % (ruling RL66); row TR08's lists and the name Stage1RestedOn
+%   %   % (RL83); rows TR20 to TR23, the repeats that change nothing
+%   %   % (RL79), in every typed-out list; the repairs' own change lists
+%   %   % and journal lines (RL81), typed out; Repairs.RefusedReason, and
+%   %   % ON01's repair refused by the small reading (RL67)
+%   % * Version 2026-12-28d (drafted with Claude): row TR24 (ruling
+%   %   % RL86) in every typed-out list; FT02 mirrors it
 
 % TO-DO:
 %
@@ -59,7 +67,7 @@ assert(isequal(fieldnames(tables)', {'Steps', 'Gates', 'Transitions', 'Repairs',
 assert(isstruct(tables.Words) && isscalar(tables.Words));
 assert(isstruct(tables.Steps) && isequal(size(tables.Steps), [1 8]));
 assert(isstruct(tables.Gates) && isequal(size(tables.Gates), [1 6]));
-assert(isstruct(tables.Transitions) && isequal(size(tables.Transitions), [1 25]));
+assert(isstruct(tables.Transitions) && isequal(size(tables.Transitions), [1 30]));
 assert(isstruct(tables.Repairs) && isequal(size(tables.Repairs), [1 9]));
 assert(iscellstr(tables.ReviewKeys) && isequal(size(tables.ReviewKeys), [1 7]));
 assert(ischar(tables.Version) && isrow(tables.Version));
@@ -68,10 +76,11 @@ assert(isscalar(buildRow));
 % Check variable values: a build needs gates 1 and 2 passed, in a working
 % copy; makes step 3 done and gate 3 implied; keeps every edit and answer
 % file
-assert(strcmp(tables.Version, '2026-12-28b'));
+assert(strcmp(tables.Version, '2026-12-28d'));
 assert(strcmp(buildRow.ActionKey, 'build') && isscalar(buildRow.When) && isequal(buildRow.When.GatesPassed, [1 2]));
 assert(isequal(buildRow.When.Flags, {'isWorkingCopy'}));
-assert(isequal(buildRow.MustChange, {'Mesh', 'BuildRecord', 'Derived', 'Journal'}));
+assert(isequal(buildRow.MustChange, {'Mesh', 'Derived', 'Journal'}));
+assert(isequal(buildRow.MayChange, {'BuildRecord', 'Stage1RestedOn'}));   % (ruling RL83)
 assert(isequal(buildRow.MustNotChange, {'Labels', 'Flips', 'Lamps', 'Answers'}));
 assert(strcmp(buildRow.StateChanges(1).Kind, 'step') && buildRow.StateChanges(1).Number == 3 && strcmp(buildRow.StateChanges(1).To, 'done'));
 assert(strcmp(buildRow.StateChanges(2).Kind, 'gate') && buildRow.StateChanges(2).Number == 3 && strcmp(buildRow.StateChanges(2).To, 'implied'));
@@ -88,7 +97,7 @@ stepWords = {'cannotStart', 'notDone', 'done', 'outOfDate'};   % (design file, s
 gateWords = {'notChecked', 'passed', 'failed', 'stale', 'implied'};   % (held is an overlay, not a state word: RL18)
 outOfDateNames = {'Covers', 'BuildInputs', 'ReviewAnswers', 'LampUnits'};
 watchedFiles = {'Labels', 'Flips', 'Script', 'Parameters', 'RawMesh', 'Mesh'};   % (as fcn_CarMesh3D_recordFingerprints names them)
-assert(isequal(fieldnames(steps)', {'Number', 'Key', 'Name', 'FileIs', 'Files', 'FlagOnLadder', 'Gate', 'OpenWhenGates', 'OutOfDateBy', 'States', 'Decided', 'Note'}));
+assert(isequal(fieldnames(steps)', {'Number', 'Key', 'Name', 'FileIs', 'Files', 'BuildInputs', 'FlagOnLadder', 'Gate', 'OpenWhenGates', 'OutOfDateBy', 'States', 'Decided', 'Note'}));
 assert(isequal([steps.Number], 0:7));
 assert(isequal({steps.Name}, {'Import the model', 'Choose a vehicle', 'Turn faces outward', 'Build the mesh', 'Name each lamp', ...
     'Wire the lamps', 'Review all gates', 'Save to the library'}));
@@ -131,6 +140,21 @@ assert(isequal({steps.Files}, {{}, {'Labels'}, {'Flips'}, {'Script', 'Parameters
     || isequal(cellfun(@(list) strjoin(list, ','), {steps.Files}, 'UniformOutput', false), ...
     {'', 'Labels', 'Flips', 'Script,Parameters,RawMesh,Mesh', 'Labels', '', '', ''}));
 assert(isempty(setdiff(watchedFiles, [steps.Files])));
+% (ruling RL66: the build's inputs are the five the build record holds,
+% on step 3 and on no other step; they are watched files, and the built
+% mesh, which the build makes, is not among them. The list is compared
+% with the build record's own, read from fcn_CarMesh3D_recordBuildInputs'
+% file as text: this test reads no vehicle)
+buildInputs = {'Labels', 'Flips', 'Script', 'Parameters', 'RawMesh'};
+for ithStep = 1:numel(steps)
+    assert(fcn_INTERNAL_isNameList(steps(ithStep).BuildInputs), 'step %d: BuildInputs', steps(ithStep).Number);
+    assert(isequal(steps(ithStep).BuildInputs, buildInputs) == strcmp(steps(ithStep).Key, 'buildMesh'), 'step %d: BuildInputs', steps(ithStep).Number);
+    assert(isempty(steps(ithStep).BuildInputs) == ~strcmp(steps(ithStep).Key, 'buildMesh'), 'step %d: BuildInputs on a step that is not the build', steps(ithStep).Number);
+end
+assert(all(ismember(buildInputs, watchedFiles)) && ~any(strcmp(buildInputs, 'Mesh')));
+recordText = fileread(which('fcn_CarMesh3D_recordBuildInputs'));
+assert(contains(recordText, 'inputKinds = {''Labels'', ''Flips'', ''Script'', ''Parameters'', ''RawMesh''};'), ...
+    'The build record''s own list of inputs (inputKinds in fcn_CarMesh3D_recordBuildInputs) is not the tables'' BuildInputs.');
 assert(isempty(findobj('Number',figNum)));
 
 %% TEST case: the gates: 6, in order, each with its step and what it rests on
@@ -210,10 +234,10 @@ assert(isequal(fieldnames(transitions)', {'ID', 'Table', 'Action', 'ActionKey', 
     'RefusedWhen', 'RefusedGate', 'Why', 'Mirrors', 'Source', 'Decided', 'Note'}));
 actionKeys = {'makeWorkingCopy', 'saveLabelEdits', 'answerGate', 'saveFaceFlips', 'build', 'saveLampFunctions', 'approveReview', ...
     'commit', 'discard', 'repair', 'setAside', 'resume', 'importModel', 'saveReviewAnswers', 'anyWrite'};
-variants = {'', 'coversChanged', 'nothingChanged', 'coversSame', 'yesCheckPasses', 'yesCheckFails', 'no', 'flipsSameCoversChanged'};
+variants = {'', 'coversChanged', 'nothingChanged', 'coversSame', 'yesCheckPasses', 'yesCheckFails', 'no', 'flipsSameCoversChanged', 'recordsRefreshed'};
 whenFlags = {'inLibrary', 'isWorkingCopy', 'noWorkingCopy', 'workingCopyWithChanges', 'meshExists', 'noMesh', 'importInputsExist', 'findingPresent', 'libraryUnchanged'};
 changeNames = {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers', 'BuildRecord', 'Journal', 'Derived', 'RawMesh', 'StartRecord', 'RestedOn', ...
-    'WorkingCopy', 'Library', 'SetAsideFolder', 'SetAsideFiles', 'Everything'};
+    'Stage1RestedOn', 'WorkingCopy', 'Library', 'SetAsideFolder', 'SetAsideFiles', 'Everything'};
 refusedKeys = {'targetGateHeld', 'gateNotPassed', 'libraryWriteNotCommit', 'classError', 'writerRefusesData'};
 gateNumbers = [gates.Number];
 stepNumbers = [steps.Number];
@@ -349,19 +373,20 @@ assert(isempty(findobj('Number',figNum)));
 figNum = 20004;
 fprintf(1,'Figure %.0f: TEST case: the rows, against the case catalogue\n', figNum);
 repairs = tables.Repairs;
-wantedTransitions = [arrayfun(@(n) sprintf('TR%02d', n), 1:19, 'UniformOutput', false), ...
+wantedTransitions = [arrayfun(@(n) sprintf('TR%02d', n), 1:24, 'UniformOutput', false), ...
     arrayfun(@(n) sprintf('FT%02d', n), 1:6, 'UniformOutput', false)];
 wantedRepairs = arrayfun(@(n) sprintf('ON%02d', n), [1 2 4 5 6 8 9 10 11], 'UniformOutput', false);   % (ON03 and ON07 were withdrawn)
 assert(isequal({transitions.ID}, wantedTransitions));
 assert(isequal({repairs.Code}, wantedRepairs));
-assert(isequal({transitions.Table}, [repmat({'transition'}, 1, 19), repmat({'forbidden'}, 1, 6)]));
+assert(isequal({transitions.Table}, [repmat({'transition'}, 1, 24), repmat({'forbidden'}, 1, 6)]));
 % (the case catalogue's rows: its TR, FT and ON rows must be these rows,
 % but for the two lists below, which say exactly how the catalogue
 % differs. Each must be exactly right. Both were empty from 2026-12-27
 % (version d): the catalogue has rows TR18 and ON11 and no ON07. Since
 % version 2026-12-28b the first holds TR19 (ruling RL77), until the
-% catalogue has cases for it.)
-rowsNotYetInCatalogue = {'TR19'};     % here, and not in the catalogue
+% catalogue has cases for it; since version 2026-12-28c also TR20 to
+% TR23, the repeats that change nothing (ruling RL79).)
+rowsNotYetInCatalogue = {'TR19', 'TR20', 'TR21', 'TR22', 'TR23', 'TR24'};     % here, and not in the catalogue
 rowsOnlyInCatalogue = cell(1, 0);     % in the catalogue, and not here
 [~, catalogueRows] = fcn_CarMesh3D_processCases(FigNum=-1);
 catalogueIDs = {catalogueRows.ID};
@@ -385,7 +410,12 @@ for ithRow = 1:numel(catalogueRows)
 end
 % (every row added by a decision or ruling says so; no other row does)
 flagDecided = ~cellfun(@isempty, {transitions.Decided});
-assert(isequal({transitions(flagDecided).ID}, {'TR17', 'TR18', 'TR19'}));
+assert(isequal({transitions(flagDecided).ID}, {'TR17', 'TR18', 'TR19', 'TR20', 'TR21', 'TR22', 'TR23', 'TR24'}));
+assert(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR24').Decided, 'decided 2026-12-28, RL86; not yet in the design file''s table'));
+for quietID = {'TR21', 'TR22', 'TR23'}
+    assert(strcmp(fcn_INTERNAL_rowOf(transitions, quietID{1}).Decided, 'decided 2026-12-28, RL79; not yet in the design file''s table'));
+end
+assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR20').Decided, 'decided 2026-12-28') && contains(fcn_INTERNAL_rowOf(transitions, 'TR20').Decided, 'not yet in the design file''s table'));
 assert(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR19').Decided, 'decided 2026-12-28, RL77; not yet in the design file''s table'));
 assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR17').Decided, 'D037') && contains(fcn_INTERNAL_rowOf(transitions, 'TR17').Decided, 'not yet in the design file''s tables'));
 assert(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR18').Decided, 'decided 2026-12-27, RL27; not yet in the design file''s table'));
@@ -397,7 +427,8 @@ fprintf(1,'Figure %.0f: TEST case: the transitions'' conditions\n', figNum);
 % (the action keys, in the order of the rows)
 assert(isequal({transitions.ActionKey}, {'makeWorkingCopy', 'saveLabelEdits', 'saveLabelEdits', 'answerGate', 'answerGate', 'answerGate', ...
     'saveFaceFlips', 'build', 'saveLampFunctions', 'approveReview', 'commit', 'discard', 'repair', 'setAside', 'resume', 'saveLabelEdits', ...
-    'importModel', 'saveReviewAnswers', 'saveFaceFlips', 'answerGate', 'build', 'saveFaceFlips', 'anyWrite', 'anyWrite', 'anyWrite'}));
+    'importModel', 'saveReviewAnswers', 'saveFaceFlips', 'build', 'answerGate', 'saveReviewAnswers', 'approveReview', 'build', ...
+    'answerGate', 'build', 'saveFaceFlips', 'anyWrite', 'anyWrite', 'anyWrite'}));
 % (rows that share an action key are told apart by their variants)
 transitionRows = transitions(strcmp({transitions.Table}, 'transition'));
 pairs = strcat({transitionRows.ActionKey}, ':', {transitionRows.Variant});
@@ -427,7 +458,7 @@ for ithRow = 1:numel(transitionRows)
         numChecked = numChecked + 1;
     end
 end
-assert(numChecked == 16);   % (TR02 2, TR03 4, TR07 to TR11 5, TR16 2, TR17, TR18, TR19)
+assert(numChecked == 20);   % (TR02 2, TR03 4, TR07 to TR11 5, TR16 2, TR17, TR18, TR19, TR20, TR22, TR23, TR24)
 % (by name, the lists the ruling gives)
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassed, 1) && isempty(fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassedOrImplied));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassed, [1 2]) && isempty(fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassedOrImplied));
@@ -436,7 +467,14 @@ assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR10').When.GatesPassedOrImplied
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR18').When.GatesPassedOrImplied, 1:5) && isempty(fcn_INTERNAL_rowOf(transitions, 'TR18').When.StepsDone));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR11').When.GatesPassedOrImplied, 1:6));
 % (the forbidden sides: the gates that can refuse a build are 1 and 2; a flips save, 1)
-assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').RefusedGate, [1 2]) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').Mirrors, {'TR08'}));
+assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').RefusedGate, [1 2]) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').Mirrors, {'TR08', 'TR20', 'TR24'}));
+% TR24 (ruling RL86): allowed exactly when TR08 is
+refreshRow = fcn_INTERNAL_rowOf(transitions, 'TR24');
+buildTwin = fcn_INTERNAL_rowOf(transitions, 'TR08');
+assert(strcmp(refreshRow.ActionKey, 'build') && strcmp(refreshRow.Variant, 'recordsRefreshed') && refreshRow.FlagWrites && refreshRow.JournalLines == 1);
+assert(isequal(refreshRow.When, buildTwin.When) && isequal(refreshRow.Steps, buildTwin.Steps) && isequal(refreshRow.Classes, buildTwin.Classes));
+assert(contains(refreshRow.Note, 'RL86') && contains(refreshRow.Source, 'RL86'));
+assert(contains(fileread(which('fcn_CarMesh3D_processSteps')), 'HOW THE BUILD ACTION FINDS ROW TR24'));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').RefusedGate, 1) && isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').Mirrors, {'TR07', 'TR19'}));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT02').RefusedGate, fcn_INTERNAL_rowOf(transitions, 'TR08').When.GatesPassed));
 assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT03').RefusedGate, fcn_INTERNAL_rowOf(transitions, 'TR07').When.GatesPassed));
@@ -455,8 +493,40 @@ assert(isequal({flipsRows.ID}, {'TR07', 'TR19'}) && isequal({flipsRows.Variant},
 assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR03').Note, 'TR19'));
 headerOfFunction = fileread(which('fcn_CarMesh3D_processSteps'));
 assert(contains(headerOfFunction, 'HOW AN ACTION FINDS ITS ROW FOR ''saveFaceFlips''') && contains(headerOfFunction, 'the flips given EQUAL the saved flips'));
-assert(isequal({transitions(20:25).RefusedWhen}, {'targetGateHeld', 'gateNotPassed', 'gateNotPassed', 'libraryWriteNotCommit', 'classError', 'writerRefusesData'}));
-for ithRow = 20:25
+% THE REPEATS THAT CHANGE NOTHING (ruling RL79): every save, answer and
+% build has a row with the Variant 'nothingChanged': TR03 for the three
+% saves of edit files, and one row per key for the rest. Each is allowed
+% exactly when its row with a change is (the same conditions, steps and
+% classes), writes nothing and no journal line, and names no state change
+quietRows = transitions(strcmp({transitions.Variant}, 'nothingChanged'));
+assert(isequal({quietRows.ID}, {'TR03', 'TR20', 'TR21', 'TR22', 'TR23'}));
+assert(isequal([quietRows.ActionKeys], {'saveLabelEdits', 'saveFaceFlips', 'saveLampFunctions', 'build', 'answerGate', 'saveReviewAnswers', 'approveReview'}));
+assert(~any([quietRows.FlagWrites]) && all([quietRows.JournalLines] == 0) && all(cellfun(@isempty, {quietRows.StateChanges})));
+twins = {'TR20', 'TR08'; 'TR21', 'TR04'; 'TR22', 'TR18'; 'TR23', 'TR10'};
+for ithTwin = 1:size(twins, 1)
+    quietRow = fcn_INTERNAL_rowOf(transitions, twins{ithTwin, 1});
+    changeRow = fcn_INTERNAL_rowOf(transitions, twins{ithTwin, 2});
+    assert(strcmp(quietRow.ActionKey, changeRow.ActionKey) && isequal(quietRow.When, changeRow.When) && isequal(quietRow.Steps, changeRow.Steps) ...
+        && isequal(quietRow.Classes, changeRow.Classes), '%s is not allowed exactly when %s is.', twins{ithTwin, :});
+    assert(contains(quietRow.Source, 'RL79') && ~isempty(quietRow.Note), '%s: Source, Note', quietRow.ID);
+end
+assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR04').When, fcn_INTERNAL_rowOf(transitions, 'TR05').When) ...
+    && isequal(fcn_INTERNAL_rowOf(transitions, 'TR04').When, fcn_INTERNAL_rowOf(transitions, 'TR06').When));
+% (nothing at all may change, but for the build: its script may rewrite
+% derived files with what they held, so that row names what must stay)
+for quietID = {'TR03', 'TR21', 'TR22', 'TR23'}
+    assert(isequal(fcn_INTERNAL_rowOf(transitions, quietID{1}).MustNotChange, {'Everything'}), '%s: MustNotChange', quietID{1});
+end
+quietBuild = fcn_INTERNAL_rowOf(transitions, 'TR20');
+assert(isequal(quietBuild.MustNotChange, {'Mesh', 'Labels', 'Flips', 'Lamps', 'Answers', 'Library', 'Journal'}) && isequal(quietBuild.GatesKeep, [1 2]));
+% (every key that saves, answers or builds has such a row; the header says how an action finds it)
+for oneKey = {'saveLabelEdits', 'saveFaceFlips', 'saveLampFunctions', 'build', 'answerGate', 'saveReviewAnswers', 'approveReview'}
+    assert(nnz(arrayfun(@(oneRow) any(strcmp(oneRow.ActionKeys, oneKey{1})), quietRows)) == 1, 'The action %s has not exactly one row for a repeat that changes nothing.', oneKey{1});
+end
+assert(contains(headerOfFunction, 'A REPEAT THAT CHANGES NOTHING (ruling RL79)') && contains(headerOfFunction, 'HOW THE BUILD ACTION FINDS ROW TR20') ...
+    && contains(headerOfFunction, 'info.ScriptLines'));
+assert(isequal({transitions(25:30).RefusedWhen}, {'targetGateHeld', 'gateNotPassed', 'gateNotPassed', 'libraryWriteNotCommit', 'classError', 'writerRefusesData'}));
+for ithRow = 25:30
     if ~strcmp(transitions(ithRow).ActionKey, 'anyWrite')
         assert(any(strcmp({transitionRows.ActionKey}, transitions(ithRow).ActionKey)), '%s: no transition has its action key', transitions(ithRow).ID);
     end
@@ -491,6 +561,11 @@ wantedFlags = {
     'TR17', {'isWorkingCopy', 'noMesh', 'importInputsExist'}
     'TR18', {'isWorkingCopy'}
     'TR19', {'isWorkingCopy'}
+    'TR20', {'isWorkingCopy'}
+    'TR21', {'isWorkingCopy'}
+    'TR22', {'isWorkingCopy'}
+    'TR23', {'isWorkingCopy'}
+    'TR24', {'isWorkingCopy'}
     };
 assert(isequal(wantedFlags(:, 1)', {transitionRows.ID}));
 for ithRow = 1:size(wantedFlags, 1)
@@ -525,7 +600,7 @@ for answerRow = [fcn_INTERNAL_rowOf(transitions, 'TR04'), fcn_INTERNAL_rowOf(tra
     assert(isscalar(answerRow.When) && answerRow.When.FlagTargetGateNotHeld && answerRow.When.FlagTargetStepDone && answerRow.When.FlagTargetGateAutomatic);
     assert(isempty(answerRow.Steps));
 end
-assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT01').Mirrors, {'TR04', 'TR05', 'TR06'}));
+assert(isequal(fcn_INTERNAL_rowOf(transitions, 'FT01').Mirrors, {'TR04', 'TR05', 'TR06', 'TR21'}));
 % TR11 (rulings RL7, RL24): the library is known not to have changed; no
 % other row asks that, and the stopgap is gone from its Note
 flagLibrary = arrayfun(@(oneRow) any(arrayfun(@(oneWhen) any(strcmp(oneWhen.Flags, 'libraryUnchanged')), oneRow.When)), transitions);
@@ -545,12 +620,12 @@ end
 assert(contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'ON02') && contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'hands it the finding'));
 % The steps each row works on
 assert(isequal({transitionRows.Steps}, {zeros(1,0), [1 4], [1 2 4 5], zeros(1,0), zeros(1,0), zeros(1,0), 2, 3, 5, 6, 7, zeros(1,0), zeros(1,0), ...
-    zeros(1,0), zeros(1,0), [1 4], 0, 6, 2}));
+    zeros(1,0), zeros(1,0), [1 4], 0, 6, 2, 3, zeros(1,0), 6, 6, 3}));
 % What writes
-assert(isequal({transitions(~[transitions.FlagWrites]).ID}, {'TR03', 'TR15', 'FT01', 'FT02', 'FT03', 'FT04', 'FT05', 'FT06'}));
-% The gates a row keeps (TR07 and TR19: gate 1's answer; TR08: a build never moves gate 2, D027; TR16: D025, D026)
+assert(isequal({transitions(~[transitions.FlagWrites]).ID}, {'TR03', 'TR15', 'TR20', 'TR21', 'TR22', 'TR23', 'FT01', 'FT02', 'FT03', 'FT04', 'FT05', 'FT06'}));
+% The gates a row keeps (TR07 and TR19: gate 1's answer; TR08 and TR20: a build never moves gate 2, D027; TR16: D025, D026)
 assert(isequal({transitions.GatesKeep}, [{zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), zeros(1,0), 1, [1 2]}, repmat({zeros(1,0)}, 1, 7), {[1 2]}, ...
-    repmat({zeros(1,0)}, 1, 2), {1}, repmat({zeros(1,0)}, 1, 6)]));
+    repmat({zeros(1,0)}, 1, 2), {1}, {[1 2]}, repmat({zeros(1,0)}, 1, 3), {[1 2]}, repmat({zeros(1,0)}, 1, 6)]));
 assert(isempty(findobj('Number',figNum)));
 
 %% TEST case: what every row must change, must not change, may change, and its state changes (assertion b)
@@ -573,7 +648,7 @@ wantedChanges = {
     'TR06', {'Answers', 'Journal'}, {'Labels', 'Flips', 'Lamps'}, {}, {'gate', 0, {}, 'failed', '', false; 'gate', -1, {}, '', '', true}
     'TR07', {'Flips', 'RestedOn', 'Journal'}, {'Labels', 'Answers'}, {}, ...
     {'step', 2, {}, 'done', '', false; 'gate', 2, {}, 'stale', 'answered', false; 'step', 3, wasDone, 'outOfDate', '', false}
-    'TR08', {'Mesh', 'BuildRecord', 'Derived', 'Journal'}, {'Labels', 'Flips', 'Lamps', 'Answers'}, {}, ...
+    'TR08', {'Mesh', 'Derived', 'Journal'}, {'Labels', 'Flips', 'Lamps', 'Answers'}, {'BuildRecord', 'Stage1RestedOn'}, ...
     {'step', 3, {}, 'done', '', false; 'gate', 3, {}, 'implied', '', false}
     'TR09', {'Lamps', 'Journal'}, {'Mesh', 'Labels'}, {}, {'step', 5, {}, '', '', false; 'gate', 5, {}, '', '', false}
     'TR10', {'Answers', 'Journal'}, {'Labels', 'Flips', 'Lamps'}, {}, {'gate', 6, {}, 'implied', '', false}
@@ -587,6 +662,12 @@ wantedChanges = {
     'TR18', {'Answers', 'Journal'}, {'Labels', 'Flips', 'Lamps', 'Mesh', 'Library'}, {}, ...
     {'step', 6, {'notDone', 'outOfDate'}, 'done', '', false; 'gate', 6, {}, '', '', false}
     'TR19', {'RestedOn', 'Journal'}, {'Flips', 'Labels', 'Answers', 'Library'}, {}, {'step', 2, {}, 'done', '', false}
+    'TR20', {}, {'Mesh', 'Labels', 'Flips', 'Lamps', 'Answers', 'Library', 'Journal'}, {}, {}
+    'TR21', {}, {'Everything'}, {}, {}
+    'TR22', {}, {'Everything'}, {}, {}
+    'TR23', {}, {'Everything'}, {}, {}
+    'TR24', {'BuildRecord', 'Journal'}, {'Mesh', 'Labels', 'Flips', 'Lamps', 'Answers'}, {'Stage1RestedOn', 'Derived'}, ...
+    {'step', 3, {}, 'done', '', false; 'gate', 3, {}, 'implied', '', false}
     'FT01', refused{:}
     'FT02', refused{:}
     'FT03', refused{:}
@@ -612,14 +693,20 @@ for ithRow = 1:numel(transitions)
 end
 % The journal lines (rulings RL6, RL30): one for every row that writes,
 % but for TR12 (the copy is gone); TR14 writes its line in the fresh copy
-assert(isequal([transitions.JournalLines], [1 1 0 1 1 1 1 1 1 1 1 0 1 1 0 1 1 1 1, 0 0 0 0 0 0]));
+assert(isequal([transitions.JournalLines], [1 1 0 1 1 1 1 1 1 1 1 0 1 1 0 1 1 1 1, 0 0 0 0, 1, 0 0 0 0 0 0]));
 % (the names the rulings added, and the rows that hold them)
 holds = @(name) {transitions(arrayfun(@(oneRow) any(strcmp([oneRow.MustChange, oneRow.MustNotChange, oneRow.MayChange], name)), transitions)).ID};
 assert(isequal(holds('RawMesh'), {'TR17'}));
 assert(isequal(holds('RestedOn'), {'TR01', 'TR07', 'TR19'}));
 assert(isequal(holds('StartRecord'), {'TR01', 'TR11', 'TR14'}));
-assert(isequal({transitions(~cellfun(@isempty, {transitions.MayChange})).ID}, {'TR01'}) && contains(fcn_INTERNAL_rowOf(transitions, 'TR01').Note, ...
+assert(isequal({transitions(~cellfun(@isempty, {transitions.MayChange})).ID}, {'TR01', 'TR08', 'TR24'}) && contains(fcn_INTERNAL_rowOf(transitions, 'TR01').Note, ...
     'written only when the folder has none and a built mesh exists (D020)'));
+% (ruling RL83: a build may write the build record and the stage-1 cache's
+% rested-on record; it must change the built mesh. The import, TR17, still
+% must write the build record: nothing was ruled for it)
+assert(isequal(holds('Stage1RestedOn'), {'TR08', 'TR24'}) && isequal(holds('BuildRecord'), {'TR01', 'TR08', 'TR17', 'TR24'}));
+assert(any(strcmp(fcn_INTERNAL_rowOf(transitions, 'TR08').MustChange, 'Mesh')) && contains(fcn_INTERNAL_rowOf(transitions, 'TR08').Note, 'RL83') ...
+    && contains(fcn_INTERNAL_rowOf(transitions, 'TR08').Note, 'changes the mesh and not the record'));
 % (held is an overlay: only TR06 sets it, on the gates below the one answered; no row uses the condition kept for gate 4: RL2)
 for ithRow = 1:numel(transitions)
     changes = transitions(ithRow).StateChanges;
@@ -633,7 +720,8 @@ assert(isempty(findobj('Number',figNum)));
 figNum = 20006;
 fprintf(1,'Figure %.0f: TEST case: the repairs\n', figNum);
 assert(isequal(fieldnames(repairs)', {'Code', 'EvidenceClass', 'Finding', 'NextTo', 'NextKind', 'NextNumber', 'NextWord', 'Repair', 'RepairKey', 'ClearedBy', ...
-    'FlagNeedsRepair', 'FlagNeedsStepGates', 'FlagAsks', 'Steps', 'StepsFrom', 'FoundBy', 'FlagDetectable', 'Facts', 'Transition', 'From', 'Note'}));
+    'FlagNeedsRepair', 'FlagNeedsStepGates', 'FlagAsks', 'Steps', 'StepsFrom', 'FoundBy', 'FlagDetectable', 'Facts', 'Transition', ...
+    'MustChange', 'MayChange', 'MustNotChange', 'JournalLines', 'RefusedReason', 'From', 'Note'}));
 for ithRepair = 1:numel(repairs)
     thisRepair = repairs(ithRepair);
     where = thisRepair.Code;
@@ -674,7 +762,60 @@ for ithRepair = 1:numel(repairs)
     assert(~thisRepair.FlagAsks || thisRepair.FlagNeedsRepair, '%s: asks, yet needs no repair', where);
     % (every finding has a way out by name: an action that clears it, or its own repair)
     assert(~isempty(thisRepair.ClearedBy) || ~isempty(thisRepair.RepairKey), '%s: no ClearedBy and no RepairKey', where);
+    % (ruling RL81: what the repair writes, with the names the transitions
+    % use; no name twice; the journal and the lists agree, as for a
+    % transition; a repair with no key writes nothing)
+    lists = {thisRepair.MustChange, thisRepair.MayChange, thisRepair.MustNotChange};
+    for ithList = 1:numel(lists)
+        assert(fcn_INTERNAL_isNameList(lists{ithList}) && all(ismember(lists{ithList}, changeNames)), '%s: a change list', where);
+    end
+    allNames = [lists{:}];
+    assert(numel(unique(allNames)) == numel(allNames), '%s: a name in two of the lists, or twice in one', where);
+    assert(isnumeric(thisRepair.JournalLines) && isscalar(thisRepair.JournalLines) && any(thisRepair.JournalLines == [0 1]), '%s: JournalLines', where);
+    assert(isequal(thisRepair.JournalLines, 1) == any(strcmp(thisRepair.MustChange, 'Journal')), '%s: JournalLines and MustChange', where);
+    assert(~any(strcmp([thisRepair.MayChange, thisRepair.MustNotChange], 'Journal')), '%s: the journal outside MustChange', where);
+    assert(~any(strcmp(allNames, 'Library')), '%s: the library is row TR13''s to keep, not repeated here', where);
+    assert(~isempty(thisRepair.RepairKey) || isempty(allNames), '%s: no repair, yet it writes', where);
+    % (ruling RL67: why a repair cannot run yet; such a repair writes nothing)
+    assert(fcn_INTERNAL_isText(thisRepair.RefusedReason), '%s: RefusedReason', where);
+    assert(isempty(thisRepair.RefusedReason) || (~isempty(thisRepair.RepairKey) && isempty(allNames) && thisRepair.JournalLines == 0), '%s: refused, yet it writes', where);
 end
+% (what each repair writes, typed out here from the rulings and from the
+% header table of fcn_CarMesh3D_actionRepair, not worked out from the
+% function: {Code, MustChange, MayChange, MustNotChange, JournalLines}.
+% The refused repairs have empty lists: ON01 until P7, ON04 (no repair),
+% ON09 and ON10 (the repair action does not make them))
+wantedWrites = {
+    'ON01', {}, {}, {}, 0
+    'ON02', {'Journal'}, {}, {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'}, 1
+    'ON04', {}, {}, {}, 0
+    'ON05', {'Labels', 'Journal'}, {}, {'Flips', 'Mesh', 'Answers'}, 1
+    'ON06', {'Flips', 'Journal'}, {'RestedOn'}, {'Labels', 'Answers'}, 1
+    'ON08', {'SetAsideFolder', 'WorkingCopy', 'StartRecord', 'Journal'}, {'BuildRecord', 'RestedOn'}, {'SetAsideFiles'}, 1
+    'ON09', {}, {}, {}, 0
+    'ON10', {}, {}, {}, 0
+    'ON11', {'StartRecord', 'Journal'}, {}, {'Labels', 'Flips', 'Lamps', 'Mesh', 'Answers'}, 1
+    };
+assert(isequal(wantedWrites(:, 1)', {repairs.Code}));
+for ithRepair = 1:numel(repairs)
+    thisRepair = repairs(ithRepair);
+    assert(fcn_INTERNAL_sameNames(thisRepair.MustChange, wantedWrites{ithRepair, 2}), '%s: MustChange is {%s}', thisRepair.Code, strjoin(thisRepair.MustChange, ', '));
+    assert(fcn_INTERNAL_sameNames(thisRepair.MayChange, wantedWrites{ithRepair, 3}), '%s: MayChange is {%s}', thisRepair.Code, strjoin(thisRepair.MayChange, ', '));
+    assert(fcn_INTERNAL_sameNames(thisRepair.MustNotChange, wantedWrites{ithRepair, 4}), '%s: MustNotChange is {%s}', thisRepair.Code, strjoin(thisRepair.MustNotChange, ', '));
+    assert(thisRepair.JournalLines == wantedWrites{ithRepair, 5}, '%s: JournalLines', thisRepair.Code);
+end
+% (ON08's repair is the set-aside, row TR14, and the fresh copy it makes
+% may write what row TR01 may write)
+assert(fcn_INTERNAL_sameNames(fcn_INTERNAL_repairOf(repairs, 'ON08').MustChange, fcn_INTERNAL_rowOf(transitions, 'TR14').MustChange) ...
+    && fcn_INTERNAL_sameNames(fcn_INTERNAL_repairOf(repairs, 'ON08').MustNotChange, fcn_INTERNAL_rowOf(transitions, 'TR14').MustNotChange) ...
+    && fcn_INTERNAL_sameNames(fcn_INTERNAL_repairOf(repairs, 'ON08').MayChange, fcn_INTERNAL_rowOf(transitions, 'TR01').MayChange));
+% (row TR13 keeps the library for every repair, and says where a repair's own lists are)
+assert(isequal(fcn_INTERNAL_rowOf(transitions, 'TR13').MustNotChange, {'Library'}) && contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'RL81') ...
+    && contains(fcn_INTERNAL_rowOf(transitions, 'TR13').Note, 'end checks a repair against those lists'));
+% (ruling RL67: only ON01's repair cannot run yet, and the row says why in the ruling's words)
+assert(isequal({repairs(~cellfun(@isempty, {repairs.RefusedReason})).Code}, {'ON01'}));
+assert(strcmp(fcn_INTERNAL_repairOf(repairs, 'ON01').RefusedReason, 'making the stage-1 cache alone is not built yet (P7)') ...
+    && contains(fcn_INTERNAL_repairOf(repairs, 'ON01').Note, 'RL67'));
 % (the values, typed out from the design file's table 6.8 and the rulings RL21 to RL24)
 assert(isequal({repairs.EvidenceClass}, {'S', 'C', 'C', 'C', 'C', 'E', 'E', 'S', 'C'}));
 assert(isequal({repairs.RepairKey}, {'rebuildStage1', 'journalNote', '', 'removeEdit', 'dropFlips', 'setAsideAndRecopy', 'buildAgain', 'regenerateScript', 'writeStartRecord'}));
@@ -756,8 +897,18 @@ for ithRepair = 1:numel(repairs)
         stale.Gates(ithGate).FlagHeld = true;
     end
     needsGate = thisRepair.FlagNeedsStepGates && any(arrayfun(@(number) ~isempty(steps([steps.Number] == number).OpenWhenGates), thisRepair.Steps));
+    % (ruling RL67: a repair that cannot run yet is refused by the table,
+    % whatever the gates. ON01 is the one finding with no way out until
+    % plan step P7: its repair is refused and no action clears it; it
+    % touches no step, so it locks nothing)
+    flagCannotRun = ~isempty(thisRepair.RefusedReason);
     if ~isempty(thisRepair.RepairKey)
-        assert(fcn_INTERNAL_allowed(tables, stale, 'repair', '', 0, thisRepair.Code) == ~needsGate, '%s: its repair with gate 1 stale', thisRepair.Code);
+        assert(fcn_INTERNAL_allowed(tables, stale, 'repair', '', 0, thisRepair.Code) == (~needsGate && ~flagCannotRun), '%s: its repair with gate 1 stale', thisRepair.Code);
+    end
+    if flagCannotRun
+        assert(strcmp(thisRepair.Code, 'ON01') && ~flagByRepair && isempty(thisRepair.ClearedBy) && isempty(thisRepair.Steps) && strcmp(thisRepair.StepsFrom, 'fixed'), ...
+            '%s: a repair that cannot run, on a finding that is not ON01 or that locks a step', thisRepair.Code);
+        continue
     end
     assert(flagByAction || flagByRepair, '%s: neither its ClearedBy action nor the repair is allowed in a state that has only this finding.', thisRepair.Code);
     % (where the row names both, both are allowed: ruling RL21)
@@ -936,7 +1087,8 @@ wantedInHeader = {'A HELD GATE NEVER SATISFIES GatesPassed OR', 'NO MODE NAMED I
     'A step that cannot start is never open', 'an answer whose', '''isWorkingCopy''', '''libraryUnchanged''', 'HELD IS NOT A STATE WORD', ...
     'A finding''s NextWord never replaces ''cannotStart''', 'AN ACTION ON A STEP WHOSE STATE IS ''cannotStart'' IS REFUSED', ...
     'AN ACTION ON AN ITEM WITH NO STATE IS REFUSED', 'FlagOpen IS THE LADDER ALONE', 'present only for a row with FoundBy ''health''', ...
-    'only when the state holds it', 'has no state (an answer with no fingerprint', '''importInputsExist''', 'FlagNeedsStepGates true, the repair is'};
+    'only when the state holds it', 'has no state (an answer with no fingerprint', '''importInputsExist''', 'FlagNeedsStepGates true, the repair is', ...
+    'the row must have no RefusedReason'};
 for ithText = 1:numel(wantedInHeader)
     assert(contains(headerText, wantedInHeader{ithText}), 'The header does not say: %s', wantedInHeader{ithText});
 end
@@ -1103,7 +1255,8 @@ state.Flags.findingPresent = false;
 flagRepairHolds = true;
 if strcmp(actionKey, 'repair')
     repairRow = tables.Repairs(strcmp({tables.Repairs.Code}, repairCode));
-    if isempty(repairRow) || isempty(repairRow.RepairKey)
+    % (no row, no repair of its own, or a repair that cannot run yet: RL67)
+    if isempty(repairRow) || isempty(repairRow.RepairKey) || ~isempty(repairRow.RefusedReason)
         return
     end
     % (present: the state holds it; or a notice handed in, for a row found by the health check only)

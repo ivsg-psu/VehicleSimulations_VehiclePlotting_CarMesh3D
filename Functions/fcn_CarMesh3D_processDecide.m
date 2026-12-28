@@ -65,9 +65,10 @@ function state = fcn_CarMesh3D_processDecide(facts, folderClass, findings, optio
 %                     taken as saved against the labels as they are, and
 %                     the covers are not read (rulings CG18, RL42)
 %     'BuildInputs'   an input's fingerprint is not the build record's.
-%                     The inputs: the watched files of the steps up to
-%                     the build (tables.Steps.Files) that the record
-%                     holds
+%                     The inputs: the five the tables give for the
+%                     build's step (tables.Steps.BuildInputs: labels,
+%                     flips, script, parameters, raw mesh; ruling RL66),
+%                     each compared when the record holds it
 %     'ReviewAnswers' the review's answers no longer match
 %     'LampUnits'     the lamp functions name a unit the labels do not
 %                     give, or miss one (ruling RL22: a nominal state;
@@ -242,6 +243,11 @@ function state = fcn_CarMesh3D_processDecide(facts, folderClass, findings, optio
 %   %   % steady are refused; step 2 and the import can be cannotStart; a
 %   %   % finding's word never replaces cannotStart; the tables' words are
 %   %   % checked; state.TablesVersion
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_processDecide
+%   % * Ruling RL66 (drafted with Claude): the build's inputs are read
+%   %   % from tables.Steps.BuildInputs of the build's step, not worked
+%   %   % out from Steps.Files of the steps up to the build
 
 % TO-DO:
 %
@@ -287,9 +293,9 @@ tables = options.Tables;
 % (the fields read below, in every mode: tables of an older form would
 % give a wrong state without a word)
 if ~(isstruct(tables) && isscalar(tables) && all(isfield(tables, {'Steps', 'Gates', 'Transitions', 'Repairs', 'Words', 'Version'})) ...
-        && isfield(tables.Gates, 'Key') && isfield(tables.Steps, 'Files') && isfield(tables.Repairs, 'FlagNeedsRepair') ...
+        && isfield(tables.Gates, 'Key') && all(isfield(tables.Steps, {'Files', 'BuildInputs'})) && isfield(tables.Repairs, 'FlagNeedsRepair') ...
         && isstruct(tables.Words) && all(isfield(tables.Words, {'StepStates', 'GateStates', 'Flags', 'Classes'})))
-    error('CarMesh3D:badInput', ['Tables must be the structure fcn_CarMesh3D_processSteps returns (fields Steps with Files, Gates with Key, ' ...
+    error('CarMesh3D:badInput', ['Tables must be the structure fcn_CarMesh3D_processSteps returns (fields Steps with Files and BuildInputs, Gates with Key, ' ...
         'Transitions, Repairs with FlagNeedsRepair, Words, Version).']);
 end
 folderClass = char(folderClass);
@@ -336,7 +342,8 @@ end
 % EDIT HERE: the words used in the sentences, and three lists of names.
 %   words.Inputs: the build's inputs, as the window names them (today's
 %       main window, "Changed since the last build: the labels."). Only
-%       the words: which files are inputs is the tables' (Steps.Files)
+%       the words: which files are inputs is the tables'
+%       (Steps.BuildInputs of the build's step, ruling RL66)
 %   words.Rests: what a gate's answer rests on (the table's RestsOn), for
 %       "your answer is out of date: ... changed since"
 %   words.RestsOnLabels: the names of RestsOn that are fingerprints of
@@ -1014,20 +1021,15 @@ switch cause
             flagKnown = false;
             neededFact = 'Fingerprints';
         else
-            % (the inputs: the watched files of the steps up to the
-            % build, from the tables, that the record of the build holds)
+            % (the inputs: the five the tables give for the build's step,
+            % Steps.BuildInputs, each compared when the record of the
+            % build holds it: ruling RL66)
             stepRows = tables.Steps;
             buildRow = stepRows(strcmp({stepRows.Key}, words.BuildKey));
             if isempty(buildRow)
                 error('CarMesh3D:badTable', 'The steps table has no step with the key "%s", whose record the build''s inputs are compared with.', words.BuildKey);
             end
-            inputNames = cell(1, 0);
-            for ithStep = 1:numel(stepRows)
-                if stepRows(ithStep).Number <= buildRow(1).Number
-                    inputNames = [inputNames, fcn_INTERNAL_names(stepRows(ithStep).Files)]; %#ok<AGROW>
-                end
-            end
-            inputNames = unique(inputNames, 'stable');
+            inputNames = unique(fcn_INTERNAL_names(buildRow(1).BuildInputs), 'stable');
             fingerprints = fcn_INTERNAL_need(facts, 'Fingerprints');
             changedWords = cell(1, 0);
             parts = cell(1, 0);

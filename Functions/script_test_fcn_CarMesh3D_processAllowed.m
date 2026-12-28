@@ -21,6 +21,13 @@
 %   % * Row TR19 of the tables (ruling RL77; drafted with Claude): the
 %   %   % state CoversMoved with its three checks; where row TR07 is
 %   %   % taken out of the table, row TR19 is taken out with it
+%   % * Tables of version 2026-12-28c (drafted with Claude): the repair
+%   %   % of ON01 is refused by the table, with its reason (ruling RL67);
+%   %   % the rows of a repeat that changes nothing (TR20 to TR23, ruling
+%   %   % RL79) allow exactly what the row with a change allows, and
+%   %   % where a row is changed or taken out, its twin is too
+%   % * Row TR24 (ruling RL86; drafted with Claude): its two checks,
+%   %   % allowed exactly when TR08 is, and changed with TR08
 
 % TO-DO:
 %
@@ -151,6 +158,8 @@ checks = { ...
     'TR08', 'NoStartRecord', 'build',             [],     '',           true,  {'TR08'}
     'FT02', 'GateTwoFailed', 'build',             [],     '',           false, {'FT02', 'gate 2', '"Do all faces point out?"', 'it is failed'}
     'FT02', 'GateOneStale',  'build',             [],     '',           false, {'FT02', 'gate 1', 'it is stale'}
+    'TR24', 'Nominal',       'build',             [],     '',           true,  {'TR'}
+    'TR24', 'GateTwoFailed', 'build',             [],     '',           false, {'gate 2'}
     'TR09', 'Nominal',       'saveLampFunctions', [],     '',           true,  {'TR'}
     'TR09', 'GateFiveOpen',  'saveLampFunctions', [],     '',           true,  {'TR'}
     'TR09', 'GateFourOpen',  'saveLampFunctions', [],     '',           false, {'gate 4', 'is not passed or implied'}
@@ -210,7 +219,44 @@ end
 allRows = tables.Transitions;
 checkedRows = unique(checks(:, 1))';
 wantedRows = {allRows(strcmp({allRows.Table}, 'transition')).ID};
-assert(isempty(setdiff(setdiff(wantedRows, {'TR03', 'TR05', 'TR06'}), checkedRows)), 'No check for: %s', strjoin(setdiff(wantedRows, checkedRows), ', '));
+% (TR03 and TR20 to TR23 are the rows of a repeat that changes nothing:
+% an outcome, so no state shows them apart from the row with a change)
+assert(isempty(setdiff(setdiff(wantedRows, {'TR03', 'TR05', 'TR06', 'TR20', 'TR21', 'TR22', 'TR23'}), checkedRows)), 'No check for: %s', strjoin(setdiff(wantedRows, checkedRows), ', '));
+% (ruling RL79: each of those rows allows its action exactly when the row
+% with a change does: the same conditions, the same steps, the same classes)
+twins = {'TR20', 'TR08'; 'TR21', 'TR04'; 'TR22', 'TR18'; 'TR23', 'TR10'};
+for ithTwin = 1:size(twins, 1)
+    quietRow = allRows(strcmp({allRows.ID}, twins{ithTwin, 1}));
+    changeRow = allRows(strcmp({allRows.ID}, twins{ithTwin, 2}));
+    assert(isscalar(quietRow) && isscalar(changeRow), 'The rows %s and %s are not each in the table once.', twins{ithTwin, :});
+    assert(strcmp(quietRow.ActionKey, changeRow.ActionKey) && isequal(quietRow.ActionKeys, changeRow.ActionKeys), '%s: its action key is not that of %s', twins{ithTwin, :});
+    assert(isequal(quietRow.When, changeRow.When) && isequal(quietRow.Steps, changeRow.Steps) && isequal(quietRow.Classes, changeRow.Classes), ...
+        '%s is not allowed exactly when %s is.', twins{ithTwin, :});
+    assert(strcmp(quietRow.Variant, 'nothingChanged') && ~quietRow.FlagWrites && quietRow.JournalLines == 0, '%s: not a row that writes nothing', twins{ithTwin, 1});
+end
+% (ruling RL86: row TR24, the build that only brings the records up to
+% date, is allowed exactly when TR08 is, and alone it allows the build)
+refreshRow = allRows(strcmp({allRows.ID}, 'TR24'));
+buildTwin = allRows(strcmp({allRows.ID}, 'TR08'));
+assert(isscalar(refreshRow) && isequal(refreshRow.When, buildTwin.When) && isequal(refreshRow.Steps, buildTwin.Steps) ...
+    && isequal(refreshRow.Classes, buildTwin.Classes) && strcmp(refreshRow.ActionKey, buildTwin.ActionKey));
+refreshOnly = tables; refreshOnly.Transitions(ismember({allRows.ID}, {'TR08', 'TR20'})) = [];
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=refreshOnly);
+assert(flagAllowed && contains(reason, 'TR24'));
+assert(~fcn_CarMesh3D_processAllowed(states.GateTwoFailed, 'build', Tables=refreshOnly));
+% (so with the rows that write taken out, the action is still judged, by
+% its row that writes nothing; and with both taken out, by no row)
+withoutChange = tables; withoutChange.Transitions(ismember({allRows.ID}, {'TR04', 'TR05', 'TR06', 'TR08', 'TR10', 'TR18'})) = [];
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=withoutChange);
+assert(flagAllowed && contains(reason, 'TR20'));
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'answerGate', Tables=withoutChange, Target=2);
+assert(flagAllowed && contains(reason, 'TR21'));
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'saveReviewAnswers', Tables=withoutChange);
+assert(flagAllowed && contains(reason, 'TR22'));
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'approveReview', Tables=withoutChange);
+assert(flagAllowed && contains(reason, 'TR23'));
+assert(~fcn_CarMesh3D_processAllowed(states.GateTwoFailed, 'build', Tables=withoutChange) && ~fcn_CarMesh3D_processAllowed(states.GateOneFailed, 'answerGate', Tables=withoutChange, Target=2));
+assert(~fcn_CarMesh3D_processAllowed(states.GateFiveOpen, 'saveReviewAnswers', Tables=withoutChange) && ~fcn_CarMesh3D_processAllowed(states.NotReviewed, 'approveReview', Tables=withoutChange));
 assert(all(ismember({'FT01', 'FT02', 'FT03'}, checkedRows)));
 allKeys = unique([allRows(strcmp({allRows.Table}, 'transition')).ActionKeys], 'stable');
 assert(numel(allKeys) == 14);
@@ -367,6 +413,8 @@ assert(strcmp(heldState.Gates(1).State, 'stale') && strcmp(heldState.Gates(2).St
 assert(~flagAllowed && contains(reason, 'FT02') && contains(reason, 'gate 1'));
 % (and with a row that asks for gate 2 alone, as before ruling RL18: still refused, because gate 2 is held)
 changedTables = tables; changedTables.Transitions(strcmp({allRows.ID}, 'TR08')).When.GatesPassed = 2;
+changedTables.Transitions(strcmp({allRows.ID}, 'TR20')).When.GatesPassed = 2;   % (the same build with nothing changed: ruling RL79)
+changedTables.Transitions(strcmp({allRows.ID}, 'TR24')).When.GatesPassed = 2;   % (and the one that refreshes the records: ruling RL86)
 changedTables.Transitions(strcmp({allRows.ID}, 'FT02')).RefusedGate = 2;
 [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(heldState, 'build', Tables=changedTables);
 assert(~flagAllowed && contains(reason, 'gate 2') && contains(reason, 'it is held by gate 1'));
@@ -424,7 +472,10 @@ assert(fcn_CarMesh3D_processAllowed(states.LibraryChanged, 'repair', Tables=tabl
 assert(isequal(states.NoFingerprint.Findings.Steps, 1) && strcmp(states.NoFingerprint.Gates(1).State, 'stale'));
 assert(fcn_CarMesh3D_processAllowed(states.NoFingerprint, 'answerGate', Tables=tables, Target=1));
 assert(fcn_CarMesh3D_processAllowed(states.NoFingerprint, 'saveLabelEdits', Tables=tables, Mode='markCovers'));
-% ON01, no stage-1 cache, touches no step: every action as in the nominal folder, and its repair is allowed (ruling RL23)
+% ON01, no stage-1 cache, touches no step: every action as in the nominal
+% folder (ruling RL23). Its repair is REFUSED BY THE TABLE until plan step
+% P7, with the table's own words as the reason (ruling RL67); with the
+% row's RefusedReason emptied, the same repair is allowed
 facts = nominal; facts.Files.Exists.Stage1 = false; facts.Files.Readable.Stage1 = false;
 state = fcn_INTERNAL_stateOf(facts, tables);
 for ithKey = 1:numel(allKeys)
@@ -432,7 +483,23 @@ for ithKey = 1:numel(allKeys)
     assert(fcn_CarMesh3D_processAllowed(state, allKeys{ithKey}, Tables=tables, Target=1, Mode='nameLamps') == ...
         fcn_CarMesh3D_processAllowed(states.Nominal, allKeys{ithKey}, Tables=tables, Target=1, Mode='nameLamps'));
 end
-assert(fcn_CarMesh3D_processAllowed(state, 'repair', Tables=tables, Target='ON01'));
+assert(any(strcmp({state.Findings.Code}, 'ON01')));
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(state, 'repair', Tables=tables, Target='ON01');
+assert(~flagAllowed && startsWith(reason, 'Refused') && contains(reason, 'TR13') ...
+    && contains(reason, 'making the stage-1 cache alone is not built yet (P7)'), 'The repair of ON01: %s', reason);
+indexON01 = strcmp({tables.Repairs.Code}, 'ON01');
+assert(strcmp(tables.Repairs(indexON01).RefusedReason, 'making the stage-1 cache alone is not built yet (P7)'));
+assert(isequal({tables.Repairs(~cellfun(@isempty, {tables.Repairs.RefusedReason})).Code}, {'ON01'}));
+changedTables = tables; changedTables.Repairs(indexON01).RefusedReason = '';
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(state, 'repair', Tables=changedTables, Target='ON01');
+assert(flagAllowed && contains(reason, 'TR13'));
+% (the refusal is the table's, for any row: given a reason, ON06's repair is refused with it)
+changedTables = tables; changedTables.Repairs(strcmp({tables.Repairs.Code}, 'ON06')).RefusedReason = 'not on a Sunday';
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.FlipsMissing, 'repair', Tables=changedTables, Target='ON06');
+assert(~flagAllowed && contains(reason, 'the repair of ON06 cannot run: not on a Sunday'));
+% (a finding that is not present is still "not present" first)
+[flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'repair', Tables=tables, Target='ON01');
+assert(~flagAllowed && contains(reason, 'the finding ON01 is not present'));
 assert(isempty(findobj('Number',figNum)));
 
 %% TEST case: a repair in a nominal folder, handed a notice of the health check (ruling RL25)
@@ -535,8 +602,11 @@ indexOf = @(id) find(strcmp({tables.Transitions.ID}, id));
 assert(~fcn_CarMesh3D_processAllowed(states.GateTwoFailed, 'build', Tables=tables));
 changedTables = tables; changedTables.Transitions(indexOf('TR08')).When.GatesPassed = zeros(1, 0);
 assert(fcn_CarMesh3D_processAllowed(states.GateTwoFailed, 'build', Tables=changedTables));
-% Row TR08 asks for gates 1, 2 and 6 passed: refused in the nominal state (gate 6 is implied, not passed)
+% Rows TR08 and TR20 (the same build with nothing changed: ruling RL79) ask for gates 1, 2 and 6 passed: refused in the
+% nominal state (gate 6 is implied, not passed)
 changedTables = tables; changedTables.Transitions(indexOf('TR08')).When.GatesPassed = [1 2 6];
+changedTables.Transitions(indexOf('TR20')).When.GatesPassed = [1 2 6];
+changedTables.Transitions(indexOf('TR24')).When.GatesPassed = [1 2 6];
 [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=changedTables);
 assert(~flagAllowed && contains(reason, 'gate 6') && contains(reason, 'it is implied'));
 % Row TR09 asks for gates 1 to 5: the lamp functions are refused while gate 5 is not implied
@@ -554,8 +624,8 @@ assert(~flagAllowed && contains(reason, 'FT05'));
 % Row TR13 without the class nominal (as before ruling RL25): a notice's repair is refused in a nominal folder
 changedTables = tables; changedTables.Transitions(indexOf('TR13')).Classes = {'offNominal'};
 assert(~fcn_CarMesh3D_processAllowed(states.Nominal, 'repair', Tables=changedTables, Target='ON02', Notices=notice));
-% Row TR08 taken out: no row has the action, so it is refused everywhere
-changedTables = tables; changedTables.Transitions(indexOf('TR08')) = [];
+% Rows TR08, TR20 and TR24 taken out (the three rows of a build): no row has the action, so it is refused everywhere
+changedTables = tables; changedTables.Transitions([indexOf('TR08'), indexOf('TR20'), indexOf('TR24')]) = [];
 [flagAllowed, reason] = fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=changedTables);
 assert(~flagAllowed && contains(reason, 'no row of the transitions table'));
 % Rows TR07 and TR19 taken out (the two rows of a flips save that writes: TR19 is ruling RL77's): saving flips is still
@@ -608,6 +678,8 @@ assert(fcn_CarMesh3D_processAllowed(states.Nominal, 'repair', Tables=changedTabl
 % A word of the tables that is not in tables.Words stops the function, and
 % so does a condition it has no rule for: nothing is ignored (RL54)
 changedTables = tables; changedTables.Transitions(indexOf('TR08')).When.Flags = {'isWorkingCopy', 'sunnyDay'};
+changedTables.Transitions(indexOf('TR20')).When.Flags = {'isWorkingCopy', 'sunnyDay'};   % (the same build with nothing changed: ruling RL79)
+changedTables.Transitions(indexOf('TR24')).When.Flags = {'isWorkingCopy', 'sunnyDay'};   % (and the one that refreshes the records: ruling RL86)
 assert(strcmp(fcn_INTERNAL_errorOf(@() fcn_CarMesh3D_processAllowed(states.Nominal, 'build', Tables=changedTables)), 'CarMesh3D:badTable'));
 assert(strcmp(fcn_INTERNAL_errorOf(@() fcn_CarMesh3D_processAllowed(states.Nominal, 'discard', Tables=changedTables)), 'CarMesh3D:badTable'));
 otherTables = tables; otherTables.Transitions(indexOf('TR08')).When.FlagFullMoon = true;

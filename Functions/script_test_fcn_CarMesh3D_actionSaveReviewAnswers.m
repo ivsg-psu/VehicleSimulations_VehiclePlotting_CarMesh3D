@@ -31,6 +31,7 @@
 % - In script_test_fcn_CarMesh3D_actionSaveReviewAnswers
 %   % * First write (drafted with Claude)
 %   % * Fingerprints taken from the facts; a wrong one is refused (RL78)
+%   % * The repeat that writes nothing is checked against row TR22
 
 % TO-DO:
 %
@@ -189,7 +190,7 @@ figNum = 20004;
 fprintf(1,'Figure %.0f: TEST case: again (about 30 s)\n', figNum);
 everythingBefore = fcn_INTERNAL_bytes(testRoot);
 [~, info] = fcn_INTERNAL_act(tempRoot, @fcn_CarMesh3D_actionSaveReviewAnswers, workingFolder, libraryFolder, reviewAnswers, 'Who', 'TESTER');
-assert(info.FlagDone && isempty(info.Refused) && isempty(info.Broken) && strcmp(info.RowID, 'TR03') && info.JournalLinesAdded == 0 ...
+assert(info.FlagDone && isempty(info.Refused) && isempty(info.Broken) && strcmp(info.RowID, 'TR22') && info.JournalLinesAdded == 0 ...
     && info.NumWritten == 0 && ~info.Records.Writer.FlagWritten, '%s | %s', info.Refused, strjoin(info.Broken, ' | '));
 assert(isequal(fcn_INTERNAL_bytes(testRoot), everythingBefore), 'A repeated save changed a file.');
 assert(isempty(findobj('Number',figNum)));

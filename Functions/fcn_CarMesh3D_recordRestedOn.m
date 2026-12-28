@@ -6,7 +6,11 @@ function [record, info] = fcn_CarMesh3D_recordRestedOn(folder, kind, options)
 % the thing still stands on what it was made against: no file time is
 % compared (decision D003).
 %
-% There are two such records, one per kind:
+% There are three such records, one per kind:
+%   'stage1': what the stage-1 cache (cache\stage1_mesh.mat) was made from
+%       at a build: the face flips, the raw mesh, the script and the
+%       parameters (decision D021, ruling RL69). The file is
+%       checks\stage1RestedOn_<ID>.mat.
 %   'flips': what the saved face flips were saved against: the "covers"
 %       fingerprint of the labels, and any others the caller gives
 %       (decisions D020 and D027, contract point CG18). The file is
@@ -25,7 +29,7 @@ function [record, info] = fcn_CarMesh3D_recordRestedOn(folder, kind, options)
 %       must also leave the file out when a working copy is committed to
 %       the library).
 %
-% This is the one reader and the one writer of those two files in layer 1
+% This is the one reader and the one writer of those three files in layer 1
 % ("the vehicle record") of the process design
 % (Documents/Documentation_CarMesh3D_processStructure.md, sections 4.2 and
 % 11.9). It opens no window, reads no preference, writes only inside the
@@ -70,8 +74,8 @@ function [record, info] = fcn_CarMesh3D_recordRestedOn(folder, kind, options)
 %      missing or empty folder name is an error in every mode, fast mode
 %      too (error CarMesh3D:noFolder).
 %
-%      kind: which record: 'flips' or 'start' (see above; the list is the
-%      EDIT HERE block in the code). Any other kind is an error in every
+%      kind: which record: 'flips', 'start' or 'stage1' (see above; the list
+%      is the EDIT HERE block in the code). Any other kind is an error in every
 %      mode (CarMesh3D:badInput): without it there is no file to name.
 %
 %     (OPTIONAL INPUTS, given as Name=Value pairs)
@@ -98,7 +102,7 @@ function [record, info] = fcn_CarMesh3D_recordRestedOn(folder, kind, options)
 %
 %      record: the record the file holds now (after the write, if one was
 %      made): a structure with
-%           Kind: 'flips' or 'start'
+%           Kind: 'flips', 'start' or 'stage1'
 %           Fingerprints: the structure that was given when it was saved
 %           When: when it was saved, as text, 'yyyy-mm-dd HH:MM:SS'
 %           Who: who saved it
@@ -153,6 +157,11 @@ function [record, info] = fcn_CarMesh3D_recordRestedOn(folder, kind, options)
 %   %   % before any write; the save is read back, and counts as written
 %   %   % only when the file holds what was given; the header's example
 %   %   % records Covers; the known limit (which flips) written down
+%
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In fcn_CarMesh3D_recordRestedOn
+%   % * A third kind, 'stage1': what the stage-1 cache was made from
+%   %   % (ruling RL69; drafted with Claude)
 
 % TO-DO:
 %
@@ -207,7 +216,8 @@ end
 % subfolder), and the journal's words for a save of it.
 recordKinds = { ...
     'flips', 'checks/flipsRestedOn_%s.mat',   'flips rested-on recorded'; ...
-    'start', 'workingCopyStart_%s.mat',       'working copy start recorded'};
+    'start', 'workingCopyStart_%s.mat',       'working copy start recorded'; ...
+    'stage1', 'checks/stage1RestedOn_%s.mat', 'stage-1 cache rested-on recorded'};
 % End of EDIT HERE
 
 % The kind is checked in every mode too: it names the file

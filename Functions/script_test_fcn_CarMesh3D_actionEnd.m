@@ -23,6 +23,9 @@
 % 2026_12_28 by Sean Brennan, sbrennan@psu.edu
 % - In script_test_fcn_CarMesh3D_actionEnd
 %   % * First write (drafted with Claude)
+%   % * Ruling RL83 (drafted with Claude): the name Stage1RestedOn's file;
+%   %   % a case for info.ScriptLines: allowed for a build's row, as lines
+%   %   % and as a count, and a broken promise for any other row
 
 % TO-DO:
 %
@@ -107,6 +110,13 @@ assert(existing.Exists.Answers == ismember(['checks/review_' smallID '.mat'], ca
 assert(existing.Exists.BuildRecord && ismember(['checks/buildinputs_' smallID '.mat'], carried));
 [~, restedInfo] = fcn_CarMesh3D_recordRestedOn(workingFolder, 'flips');
 assert(restedInfo.Exists == ismember(['checks/flipsrestedon_' smallID '.mat'], carried));
+% (the stage-1 cache's rested-on record, ruling RL83: the file name of the
+% EDIT HERE block is the one fcn_CarMesh3D_recordRestedOn gives the kind
+% 'stage1', read from that function's own list as text)
+[~, stageInfo] = fcn_CarMesh3D_recordRestedOn(workingFolder, 'stage1');
+assert(stageInfo.Exists == ismember(['checks/stage1restedon_' smallID '.mat'], carried));
+assert(contains(fileread(which('fcn_CarMesh3D_recordRestedOn')), '''stage1'', ''checks/stage1RestedOn_%s.mat'''));
+assert(~isempty(regexp(fileread(which('fcn_CarMesh3D_actionEnd')), '''Stage1RestedOn'',\s+''file'',\s+''checks/stage1restedon_%s\.mat''', 'once')));
 assert(existing.Exists.LampFunctions && existing.Exists.Answers, 'The Fit is expected to have lamp functions and review answers: the cases below change them.');
 assert(isempty(findobj('Number',figNum)));
 
@@ -133,6 +143,41 @@ assert(info.JournalLinesAdded == 1);
 % (the state after is still worked out: the working copy's, which now has finding ON08: the library changed)
 assert(isstruct(state) && strcmp(state.Kind, 'working') && any(strcmp({state.Findings.Code}, 'ON08')));
 % (nothing was "repaired": every file is as the test left it)
+assert(isequal(fcn_INTERNAL_bytes(testRoot), listingBefore), 'fcn_CarMesh3D_actionEnd changed a file.');
+assert(isempty(findobj('Number',figNum)));
+
+%% TEST case: a line the vehicle's script wrote is allowed for a build's row only (info.ScriptLines)
+% (the journal line the test added to the library copy above stands in
+% for the line a vehicle's script writes during a build: an Action of its
+% own and no file name in its Details. The context is the discard's,
+% handed over with the build's row TR08 in place of its own. Handed in as
+% info.ScriptLines, the line is accounted for; handed in for row TR12, a
+% discard, it is not, and the action is told so.)
+figNum = 20005;
+fprintf(1,'Figure %.0f: TEST case: the script''s journal lines (three full gathers, about 45 s)\n', figNum);
+libraryJournal = fcn_CarMesh3D_recordJournal(libraryFolder, FigNum=-1);
+scriptLine = libraryJournal(end, :);
+assert(scriptLine.Action == "a line the test added");
+buildContext = discardContext;
+buildContext.Rows = tables.Transitions(strcmp({tables.Transitions.ID}, 'TR08'));
+assert(isscalar(buildContext.Rows) && strcmp(buildContext.Rows.ActionKey, 'build'));
+listingBefore = fcn_INTERNAL_bytes(testRoot);
+% Fires: the line itself is handed in, for a build's row: no line is unaccounted for
+[~, info] = fcn_CarMesh3D_actionEnd(buildContext, struct('JournalFolder', libraryFolder, 'ScriptLines', scriptLine), FigNum=-1);
+assert(strcmp(info.RowID, 'TR08') && info.JournalLinesAdded == 1);
+assert(~any(contains(info.Broken, 'does not account for')) && ~any(contains(info.Broken, 'ScriptLines')), '%s\n', info.Broken{:});
+% (the script's line is not the action's own: row TR08 still wants its one line)
+assert(nnz(contains(info.Broken, 'gained 0 line(s) of the action''s own') & contains(info.Broken, 'exactly 1')) == 1);
+% Fires: the same as a count
+[~, info] = fcn_CarMesh3D_actionEnd(buildContext, struct('JournalFolder', libraryFolder, 'ScriptLines', 1), FigNum=-1);
+assert(~any(contains(info.Broken, 'does not account for')) && ~any(contains(info.Broken, 'ScriptLines')), '%s\n', info.Broken{:});
+% Does not fire: no script line handed in (the line is unaccounted for);
+% and handed in for a row that runs no script (TR12, discard): named, and
+% the line is still unaccounted for
+[~, info] = fcn_CarMesh3D_actionEnd(discardContext, struct('JournalFolder', libraryFolder, 'ScriptLines', scriptLine), FigNum=-1);
+assert(strcmp(info.RowID, 'TR12') && ~info.FlagDone);
+assert(nnz(contains(info.Broken, 'info.ScriptLines') & contains(info.Broken, 'runs no script') & contains(info.Broken, 'build or importModel')) == 1);
+assert(nnz(contains(info.Broken, 'does not account for') & contains(info.Broken, 'a line the test added')) == 1);
 assert(isequal(fcn_INTERNAL_bytes(testRoot), listingBefore), 'fcn_CarMesh3D_actionEnd changed a file.');
 assert(isempty(findobj('Number',figNum)));
 

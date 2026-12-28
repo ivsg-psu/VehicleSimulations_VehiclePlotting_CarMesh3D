@@ -213,6 +213,12 @@
 %   %   % RL55; an unanswered gate 1 with no check run has no state
 %   %   % (RL57); one word for every step; the library's copy crossed
 %   %   % with all of part A
+% 2026_12_28 by Sean Brennan, sbrennan@psu.edu
+% - In script_test_fcn_CarMesh3D_processNet1
+%   % * Ruling RL67 (drafted with Claude, as the builder of the tables,
+%   %   % not the net's author; one expectation changed because the
+%   %   % ruling settles it): the repair of ON01 is refused until P7,
+%   %   % also where the state holds the finding
 
 % TO-DO:
 %
@@ -1359,7 +1365,13 @@ for ithAction = 1:numel(actions)
                         flagGatesOk = flagGatesOk && all(gateIs.PassedOrImplied(tables.Steps([tables.Steps.Number] == ithStep).OpenWhenGates));
                     end
                 end
-                flagRepairRefused = ~(flags.findingPresent && ~isempty(repairRow.RepairKey) && flagGatesOk);
+                % RULING RL67 (2026-12-28): "the stage-1 cache cannot be
+                % made alone before P7 ... ON01 is a finding with no
+                % repair that can run: the repair row stays, allowed
+                % refuses it". Stated here by the finding's code, not
+                % read from the tables.
+                flagNotBuiltYet = strcmp(action.Target, 'ON01');
+                flagRepairRefused = ~(flags.findingPresent && ~isempty(repairRow.RepairKey) && flagGatesOk && ~flagNotBuiltYet);
             end
         end
     end
